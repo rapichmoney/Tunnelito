@@ -34,6 +34,8 @@ Check(!policy.Begin("other.example.test","","GET",403,false,rules),"No initiator
 Check(!policy.Complete("cdn.example.test","root.example.test",403)&&!policy.Learnt("cdn.example.test"),"Unchanged 403 does not create a temporary rule");
 Check(policy.Complete("cdn.example.test","root.example.test",206)&&policy.Learnt("cdn.example.test"),"Successful partial media response learns temporary exact host");
 using var normal=new Upstream(403);using var vpn=new Upstream(200);using var direct=new Upstream(403);
+string WindowsProxyState(){using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");return System.Text.Json.JsonSerializer.Serialize(new[]{"ProxyEnable","ProxyServer","ProxyOverride","AutoConfigURL"}.Select(n=>key?.GetValue(n)));}
+string originalWindowsProxy=WindowsProxyState();
 var settings=new Preferences{SharedQuickRoutes=rules.ToList()};
 using(var proxy=new HttpsInspectionProxy(folder,settings,new Profile(),new Uri("http://127.0.0.1:"+normal.Port),vpn.Port,direct.Port,Port(),requireTrusted:false))
 {
@@ -54,6 +56,7 @@ using(var proxy=new HttpsInspectionProxy(folder,settings,new Profile(),new Uri("
 }
 string config=HttpsAutoPolicy.ConfigureCore("{\"inbounds\":[],\"outbounds\":[{\"type\":\"selector\",\"tag\":\"proxy\",\"outbounds\":[\"direct\"]},{\"type\":\"direct\",\"tag\":\"direct\"}],\"route\":{\"final\":\"proxy\",\"rules\":[]}}",Port(),Port());
 var json=JsonTools.Object(config);Check(json["inbounds"]!.AsArray().Count==2&&json["route"]!["rules"]!.AsArray().Count==2,"Separate loopback VPN/direct inputs are installed before user routing");
+Check(WindowsProxyState()==originalWindowsProxy,"Starting and disposing interception leaves Windows proxy settings unchanged");
 var installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"RelayDesk");var store=new Store(folder);BundledCores.Bind(store,installed);
 var core=store.Settings.Engines.GetValueOrDefault("sing-box");if(core!=null)
 {

@@ -14,6 +14,16 @@ public sealed class ProxyLease(string folder)
     [DllImport("wininet.dll", SetLastError = true)] static extern bool InternetSetOption(IntPtr handle, int option, IntPtr buffer, int length);
     static void Notify() { InternetSetOption(IntPtr.Zero, 39, IntPtr.Zero, 0); InternetSetOption(IntPtr.Zero, 37, IntPtr.Zero, 0); }
     public bool Active => File.Exists(file);
+    public static Snapshot RecoveryBaseline(Snapshot snapshot, IEnumerable<System.Net.IPEndPoint> listeners)
+    {
+        // Older sessions could save a defunct HTTPS interception port as the baseline.
+        // Preserve PAC, remote proxies, protocol mappings and live third-party listeners.
+        if (snapshot.Enable != 1 || snapshot.Pac != null || snapshot.Override != "localhost;127.*;[::1]" || snapshot.Server == null) return snapshot;
+        if (!Uri.TryCreate("http://" + snapshot.Server, UriKind.Absolute, out var endpoint)) return snapshot;
+        var active = listeners.Where(e => snapshot.Server != snapshot.Applied || e.Port != endpoint.Port);
+        if (UnavailableProfileProxy(snapshot.Server, [endpoint], active) == null) return snapshot;
+        return snapshot with { Enable = 0, Server = null, Override = null };
+    }
     public static string DisableUnavailableProfileProxy(IEnumerable<Uri> profileEndpoints)
     {
         using var key = Registry.CurrentUser.OpenSubKey(Key, true) ?? throw new InvalidOperationException("Нет доступа к настройкам прокси Windows.");
@@ -39,6 +49,7 @@ public sealed class ProxyLease(string folder)
         using var key = Registry.CurrentUser.OpenSubKey(Key, true) ?? throw new InvalidOperationException("Нет доступа к настройкам прокси Windows.");
         var applied = proxy.Host + ":" + proxy.Port;
         var snapshot = new Snapshot(key.GetValue("ProxyEnable") as int?, key.GetValue("ProxyServer") as string, key.GetValue("ProxyOverride") as string, key.GetValue("AutoConfigURL") as string, applied);
+        snapshot = RecoveryBaseline(snapshot, System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners());
         File.WriteAllText(file, JsonSerializer.Serialize(snapshot));
         try
         {
@@ -58,6 +69,7 @@ public sealed class ProxyLease(string folder)
         {
             File.Delete(file); return "Прокси изменён другой программой. Её настройки сохранены.";
         }
+        snapshot = RecoveryBaseline(snapshot, System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners());
         Set("ProxyEnable", snapshot.Enable, RegistryValueKind.DWord); Set("ProxyServer", snapshot.Server); Set("ProxyOverride", snapshot.Override); Set("AutoConfigURL", snapshot.Pac);
         Notify(); File.Delete(file); return "Прежний системный прокси восстановлен.";
         void Set(string name, object? value, RegistryValueKind kind = RegistryValueKind.String) { if (value == null) key.DeleteValue(name, false); else key.SetValue(name, value, kind); }

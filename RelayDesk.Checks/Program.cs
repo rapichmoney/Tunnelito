@@ -435,6 +435,15 @@ Check(ZapretAudit.Best(successfulAudit)?.Name == "ALT", "Failed last strategy do
 Check(ZapretAudit.Best(successfulAudit.Where(r => !r.Passed)) == null, "No successful strategy produces no selection");
 Check(ZapretAudit.Best(new[] { successfulAudit[0], successfulAudit[1] with { Ms = null } }) == null, "Successful flag without timing cannot win strategy selection");
 var knownProxyEndpoints = new[] { new Uri("http://127.0.0.1:37418") };
+var staleProxy = new ProxyLease.Snapshot(1,"127.0.0.1:24132","localhost;127.*;[::1]",null,"127.0.0.1:50060");
+Check(ProxyLease.RecoveryBaseline(staleProxy,[]).Enable==0,"Shutdown does not restore a dead interception proxy");
+Check(ProxyLease.RecoveryBaseline(staleProxy,[new(System.Net.IPAddress.Loopback,24132)])==staleProxy,"Shutdown preserves a live previous local proxy");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Pac="https://example.org/proxy.pac"},[]).Enable==1,"Shutdown preserves PAC configuration");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Override="<local>"},[]).Enable==1,"Shutdown preserves an unrelated proxy baseline");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Server="proxy.example.org:8080"},[]).Enable==1,"Shutdown preserves remote proxies");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Server="http=127.0.0.1:24132;https=127.0.0.1:24132"},[]).Enable==1,"Shutdown preserves protocol-specific proxies");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Server=staleProxy.Applied},[new(System.Net.IPAddress.Loopback,50060)]).Enable==0,"Shutdown never restores the terminating proxy itself");
+Check(ProxyLease.RecoveryBaseline(staleProxy with {Enable=0},[])==staleProxy with {Enable=0},"Disabled baseline remains unchanged");
 Check(ProxyLease.UnavailableProfileProxy("http://127.0.0.1:37418", knownProxyEndpoints, []) != null, "Recognise dead Windows proxy matching profile endpoint");
 Check(ProxyLease.UnavailableProfileProxy("127.0.0.1:37418", knownProxyEndpoints, []) != null, "Recognise Windows proxy host-port format");
 Check(ProxyLease.UnavailableProfileProxy("127.0.0.1:37418", knownProxyEndpoints, [new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 37418)]) == null, "Never disable a proxy with a live listener");

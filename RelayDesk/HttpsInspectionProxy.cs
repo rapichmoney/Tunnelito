@@ -59,7 +59,8 @@ public sealed class HttpsInspectionProxy:IDisposable
         };
         endpoint.BeforeTunnelConnectResponse+=(_,e)=>{Owners.Capture(e);return Task.CompletedTask;};
         server.AddEndPoint(endpoint);
-        try{server.Start();}catch{server.Dispose();recovery.Dispose();normalTransfers.Dispose();directTransfers.Dispose();authority.Dispose();throw;}
+        // ProxyLease is the only owner of Windows proxy settings.
+        try{server.Start(changeSystemProxySettings:false);}catch{server.Dispose();recovery.Dispose();normalTransfers.Dispose();directTransfers.Dispose();authority.Dispose();throw;}
         Endpoint=new Uri("http://127.0.0.1:"+endpoint.Port);
     }
     IReadOnlyList<QuickRoute> Rules=>SharedRouting.Rules(profile,settings);

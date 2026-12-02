@@ -33,12 +33,13 @@ public static class UserData
         Directory.CreateDirectory(backup);
         foreach(string path in Directory.EnumerateFiles(old,"*.json"))
         {var text=File.ReadAllText(path);_ = JsonNode.Parse(text);File.Copy(path,Path.Combine(backup,Path.GetFileName(path)));}
-        JsonArray? addedProfiles=null;JsonObject? addedSettings=null;
+        JsonArray? addedProfiles=null;JsonObject? addedSettings=null;JsonObject? addedResume=null;
         string currentBackup=Path.Combine(backup,"current-data");
         if(Directory.Exists(target))
         {
             if(File.Exists(Path.Combine(target,"profiles.json")))addedProfiles=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"profiles.json"))) as JsonArray??throw new IOException("В новом каталоге повреждён список профилей.");
             if(File.Exists(Path.Combine(target,"settings.json")))addedSettings=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"settings.json"))) as JsonObject??throw new IOException("В новом каталоге повреждены настройки.");
+            if(File.Exists(Path.Combine(target,"update-resume.json")))addedResume=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"update-resume.json"))) as JsonObject;
             Directory.Move(target,currentBackup);
         }
         Directory.Move(old,target);
@@ -65,6 +66,13 @@ public static class UserData
                     }
                 }
                 File.WriteAllText(path,settings.ToJsonString(JsonTools.Options));
+            }
+            if(addedResume!=null)
+            {
+                string path=Path.Combine(target,"settings.json");
+                string selected=File.Exists(path)?JsonTools.Text(JsonTools.Object(File.ReadAllText(path))["LastConnectedProfileId"]):"";
+                if(selected.Length>0){addedResume["ProfileId"]=selected;addedResume["SelectedProfileId"]=selected;}
+                File.WriteAllText(Path.Combine(target,"update-resume.json"),addedResume.ToJsonString(JsonTools.Options));
             }
             if(Directory.Exists(currentBackup))foreach(var path in Directory.EnumerateFiles(currentBackup,"*",SearchOption.AllDirectories))
             {

@@ -5,8 +5,9 @@ release/
 user-config/
 installer/tools/
 installer/output/
+installer/core-cache/
 *.user
 *.log
 *.pfx
 *.key
-RelayDesk.ModernChecks/modern.png
+Tunnelito.ModernChecks/modern.png

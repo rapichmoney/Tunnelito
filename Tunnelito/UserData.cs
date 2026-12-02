@@ -71,7 +71,11 @@ public static class UserData
             {
                 string path=Path.Combine(target,"settings.json");
                 string selected=File.Exists(path)?JsonTools.Text(JsonTools.Object(File.ReadAllText(path))["LastConnectedProfileId"]):"";
-                if(selected.Length>0){addedResume["ProfileId"]=selected;addedResume["SelectedProfileId"]=selected;}
+                if(selected.Length>0)
+                {
+                    if(JsonTools.Text(addedResume["ProfileId"])!=selected)addedResume["Draft"]=new JsonObject();
+                    addedResume["ProfileId"]=selected;addedResume["SelectedProfileId"]=selected;
+                }
                 File.WriteAllText(Path.Combine(target,"update-resume.json"),addedResume.ToJsonString(JsonTools.Options));
             }
             if(Directory.Exists(currentBackup))foreach(var path in Directory.EnumerateFiles(currentBackup,"*",SearchOption.AllDirectories))

@@ -4,6 +4,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tunnelito;
 
+if(args.FirstOrDefault()=="--direct")
+{
+    var network=DirectNetwork.Interface();
+    long ms=await Diagnostics.DirectTcp(args[1],int.Parse(args[2]));
+    Console.WriteLine($"PASS direct TCP through {network.Name}: {ms} ms");return;
+}
 int count=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);Console.WriteLine("PASS "+label);count++;}
 string root=Path.Combine(Path.GetTempPath(),"Tunnelito-lifecycle-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
@@ -22,6 +28,17 @@ Check(settings["LastConnectedProfileId"]!.GetValue<string>()==id&&settings["Wind
 Check(File.ReadAllBytes(Path.Combine(target,"https-inspection","authority.dpapi")).SequenceEqual(new byte[]{1,2,3}),"HTTPS authority survives byte for byte");
 Check(Directory.EnumerateFiles(Path.Combine(root,"Tunnelito-migration-backups"),"profiles.json",SearchOption.AllDirectories).Count()==1,"Original profiles are backed up before migration");
 Check(!UserData.Migrate(root),"Repeat migration is a no-op");
+string mergeRoot=Path.Combine(root,"merge");string legacyMerge=Path.Combine(mergeRoot,LegacyCompatibility.Name);string currentMerge=Path.Combine(mergeRoot,"Tunnelito");Directory.CreateDirectory(legacyMerge);Directory.CreateDirectory(currentMerge);
+File.WriteAllText(Path.Combine(legacyMerge,"profiles.json"),"[{\"Id\":\"old\",\"Name\":\"Original server\"}]");File.WriteAllText(Path.Combine(currentMerge,"profiles.json"),"[{\"Id\":\"new\",\"Name\":\"Added after install\"}]");
+File.WriteAllText(Path.Combine(legacyMerge,"settings.json"),"{\"LastConnectedProfileId\":\"old\",\"SubscriptionInstallationId\":\"original-hwid\",\"SharedQuickRoutes\":[{\"Kind\":\"domain\",\"Value\":\"old.example\"}],\"Subscriptions\":[{\"Id\":\"original\"}]}");
+File.WriteAllText(Path.Combine(currentMerge,"settings.json"),"{\"LastConnectedProfileId\":\"new\",\"SubscriptionInstallationId\":\"new-hwid\",\"SharedQuickRoutes\":[{\"Kind\":\"domain\",\"Value\":\"new.example\"}],\"Subscriptions\":[{\"Id\":\"new\"}]}");
+Check(UserData.Migrate(mergeRoot),"Existing destination is merged instead of silently abandoning migration");
+var mergedProfiles=JsonNode.Parse(File.ReadAllText(Path.Combine(currentMerge,"profiles.json")))!.AsArray();var mergedSettings=JsonTools.Object(File.ReadAllText(Path.Combine(currentMerge,"settings.json")));
+Check(mergedProfiles.Count==2&&mergedSettings["LastConnectedProfileId"]!.ToString()=="old"&&mergedSettings["SubscriptionInstallationId"]!.ToString()=="original-hwid","Merge keeps new profiles, the original selected server and provider identity");
+Check(mergedSettings["Subscriptions"]!.AsArray().Count==2&&mergedSettings["SharedQuickRoutes"]!.AsArray().Count==2,"Merge retains both sets of subscriptions and routing rules");
+Check(Directory.EnumerateDirectories(Path.Combine(mergeRoot,"Tunnelito-migration-backups"),"current-data",SearchOption.AllDirectories).Count()==1,"Existing destination is backed up as a whole before merging");
+string bootstrapRoot=Path.Combine(root,"bootstrap");Directory.CreateDirectory(Path.Combine(bootstrapRoot,LegacyCompatibility.Name));Directory.CreateDirectory(Path.Combine(bootstrapRoot,"Tunnelito","logs"));File.WriteAllText(Path.Combine(bootstrapRoot,LegacyCompatibility.Name,"profiles.json"),"[]");
+Check(UserData.Migrate(bootstrapRoot)&&File.Exists(Path.Combine(bootstrapRoot,"Tunnelito","profiles.json")),"A logs-only destination created by a utility process cannot block migration");
 var shared=QrShare.Create(null,new Preferences{Connection=new(true,true,37418)},true).Encode();
 var oldQr=shared.Replace("tunnelito-share-v1:",LegacyCompatibility.Name.ToLowerInvariant()+"-share-v1:");
 Check(QrShare.IsInput(oldQr)&&QrShare.Decode(oldQr).Settings!.Connection!.Tun,"Previously exported QR packages still import");

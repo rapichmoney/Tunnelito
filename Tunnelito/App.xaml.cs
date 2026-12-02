@@ -20,6 +20,7 @@ public partial class App : Application
         if(e.Args.FirstOrDefault()=="--network-guard"){overlayHost=true;ShutdownMode=ShutdownMode.OnExplicitShutdown;_=GuardAndExit(e.Args);return;}
         if(e.Args.FirstOrDefault() is "--install-https-certificate" or "--remove-https-certificate")
         {
+            overlayHost=true;
             try{string folder=UserData.CertificateFolder;if(e.Args[0]=="--install-https-certificate")HttpsCertificate.Install(folder);else HttpsCertificate.Remove(folder);Shutdown(0);}
             catch{Shutdown(1);}return;
         }

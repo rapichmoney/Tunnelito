@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/readme/hero.png" width="100%" alt="TUNNELITO — VPN и маршруты приложений на Windows">
-  <p><a href="https://github.com/rapichmoney/Tunnelito/releases/latest"><img src="docs/readme/download.png" width="156" alt="Скачать последний релиз"></a> &nbsp; <a href="https://github.com/rapichmoney/Tunnelito#star-button"><img src="docs/readme/star.png" width="156" alt="Поставить звезду репозиторию на GitHub"></a></p>
+  <img src="docs/readme/hero-native.png" width="100%" alt="TUNNELITO — VPN и маршруты приложений на Windows">
+  <p><a href="https://github.com/rapichmoney/Tunnelito/releases/latest"><img src="docs/readme/download-native.png" width="156" alt="Скачать последний релиз"></a> &nbsp; <a href="https://github.com/rapichmoney/Tunnelito#star-button"><img src="docs/readme/star-native.png" width="156" alt="Поставить звезду репозиторию на GitHub"></a></p>
   <img src="https://raw.githubusercontent.com/rapichmoney/Tunnelito/2e506953de8723cdab0fa76aa5c64480433f6538/docs/readme/tunnelito-live.gif" width="820" alt="Запись окна установленного Tunnelito">
   <p>Режимы Proxy и TUN, профили и правила для приложений.</p>
   <p><a href="https://github.com/rapichmoney/Tunnelito/issues">Сообщить об ошибке</a> · <a href="https://t.me/rapichlinkmoney">Telegram</a></p>

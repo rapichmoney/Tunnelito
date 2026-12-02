@@ -6,16 +6,15 @@ try {
  if(!(Test-Path -LiteralPath $data)){throw 'Expected legacy data directory'}
  $before=Get-Content (Join-Path $data 'settings.json') -Raw|ConvertFrom-Json
  $oldProfiles=Get-Content (Join-Path $data 'profiles.json') -Raw|ConvertFrom-Json
- if(Test-Path (Join-Path $newData 'profiles.json')){$additional=@(Get-Content (Join-Path $newData 'profiles.json') -Raw|ConvertFrom-Json);$oldProfiles=@($oldProfiles)+@($additional|Where-Object {$_.Id -notin @($oldProfiles.Id)})}
+ if(Test-Path (Join-Path $newData 'profiles.json')){$additional=Get-Content (Join-Path $newData 'profiles.json') -Raw|ConvertFrom-Json;$oldProfiles=@($oldProfiles)+@($additional|Where-Object {$_.Id -notin @($oldProfiles.Id)})}
  $cert=(Get-FileHash (Join-Path $data 'https-inspection\authority.dpapi')).Hash
  $backup=Join-Path $env:LOCALAPPDATA ('Tunnelito-migration-backups\before-upgrade-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $backup -Force|Out-Null
  foreach($name in @('profiles.json','settings.json')){Copy-Item -LiteralPath (Join-Path $data $name) -Destination $backup}
  if($Automatic){
-  $oldInstall=Join-Path $env:ProgramFiles 'RelayDesk'
-  $activeData=$data
-  if(!(Test-Path -LiteralPath (Join-Path $oldInstall 'Tunnelito.exe'))){$oldInstall=Join-Path $env:ProgramFiles 'Tunnelito';$activeData=$newData}
-  $oldApp=@(Get-CimInstance Win32_Process -Filter "Name='Tunnelito.exe'"|Where-Object {$_.ExecutablePath -eq (Join-Path $oldInstall 'Tunnelito.exe') -and $_.CommandLine -notmatch '--overlay-host'})
+  $roots=@((Join-Path $env:ProgramFiles 'RelayDesk'),(Join-Path $env:ProgramFiles 'Tunnelito'))
+  $oldApp=@(Get-CimInstance Win32_Process -Filter "Name='Tunnelito.exe'"|Where-Object {$_.ExecutablePath -in @($roots|ForEach-Object {Join-Path $_ 'Tunnelito.exe'}) -and $_.CommandLine -notmatch '--overlay-host|--network-guard'})
   if($oldApp.Count -ne 1){throw 'Expected one legacy application'}
+  $oldInstall=Split-Path $oldApp[0].ExecutablePath -Parent;$activeData=if($oldInstall -eq $roots[0]){$data}else{$newData}
   $downloads=Join-Path $activeData 'application-updates';New-Item -ItemType Directory -Path $downloads -Force|Out-Null
   $copy=Join-Path $downloads 'Tunnelito-Setup-0.37.0-x64.exe';Copy-Item -LiteralPath $Installer -Destination $copy
   $tokenFile=Join-Path $backup 'resume-token.txt'

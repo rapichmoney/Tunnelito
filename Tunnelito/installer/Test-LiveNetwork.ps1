@@ -22,7 +22,7 @@ function ResumeApp {
  Start-Process -FilePath $exe -ArgumentList @('--resume-update',$script:token)|Out-Null
  $deadline=[DateTime]::UtcNow.AddSeconds(60)
  do {
-  Start-Sleep -Milliseconds 250;$app=MainProcess
+  Start-Sleep -Milliseconds 250;$app=@(MainProcess)
   $cores=@(if($app.Count -eq 1){Get-CimInstance Win32_Process -Filter ('ParentProcessId='+$app[0].ProcessId)|Where-Object Name -eq 'sing-box.exe'})
   $proxy=Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
   $lease=if(Test-Path (Join-Path $data 'proxy-recovery.json')){Get-Content (Join-Path $data 'proxy-recovery.json') -Raw|ConvertFrom-Json}else{$null}
@@ -33,7 +33,7 @@ function ResumeApp {
 }
 try {
  $settings=Get-Content (Join-Path $data 'settings.json') -Raw|ConvertFrom-Json;$originalProfile=$settings.LastConnectedProfileId
- $app=MainProcess;if($app.Count -ne 1){throw 'Expected one installed instance'}
+ $app=@(MainProcess);if($app.Count -ne 1){throw 'Expected one installed instance'}
  $oldPid=$app[0].ProcessId;$token=[guid]::NewGuid().ToString('N')
  $pipe=[IO.Pipes.NamedPipeClientStream]::new('.','Tunnelito.Update.'+$oldPid,[IO.Pipes.PipeDirection]::InOut)
  try{$pipe.Connect(5000);$writer=[IO.StreamWriter]::new($pipe);$reader=[IO.StreamReader]::new($pipe);$writer.AutoFlush=$true;$writer.WriteLine($token);if($reader.ReadLine() -ne 'READY'){throw 'Application is busy'};$resumeNeeded=$true}finally{$pipe.Dispose()}
@@ -41,7 +41,7 @@ try {
  if(Get-Process -Id $oldPid -ErrorAction SilentlyContinue){throw 'Application did not close'}
  $savedState=Get-Content (Join-Path $data 'update-resume.json') -Raw|ConvertFrom-Json
  $result.Graceful=NetworkOff;ResumeApp
- $app=MainProcess;$token=[guid]::NewGuid().ToString('N')
+ $app=@(MainProcess);$token=[guid]::NewGuid().ToString('N')
  $state=@{Token=$token;CreatedUtc=[DateTime]::UtcNow.ToString('o');Vpn=$savedState.Vpn;Zapret=$savedState.Zapret;ProfileId=$originalProfile;SelectedProfileId=$originalProfile;Page=0;Section=-1;Hidden=$false;Minimized=$false;Draft=@{}}
  [IO.File]::WriteAllText((Join-Path $data 'update-resume.json'),($state|ConvertTo-Json -Depth 8))
  $resumeNeeded=$true;Stop-Process -Id $app[0].ProcessId -Force

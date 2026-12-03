@@ -1,12 +1,13 @@
-# Tunnelito
+<div align="center">
+  <h1>Tunnelito</h1>
+  <p>VPN и маршруты приложений на Windows</p>
+  <img src="https://raw.githubusercontent.com/rapichmoney/Tunnelito/2e506953de8723cdab0fa76aa5c64480433f6538/docs/readme/tunnelito-live.gif" width="820" alt="Запись окна установленного Tunnelito">
+  <p><a href="https://github.com/rapichmoney/Tunnelito/releases/latest"><img src="docs/readme/download-graphite.png" width="156" alt="Скачать последний релиз"></a> &nbsp; <a href="https://github.com/rapichmoney/Tunnelito#star-button"><img src="docs/readme/star-graphite.png" width="156" alt="Поставить звезду репозиторию на GitHub"></a></p>
+  <p><a href="https://github.com/rapichmoney/Tunnelito/issues">Сообщить об ошибке</a> · <a href="https://t.me/rapichlinkmoney">Telegram</a></p>
+</div>
 
-[GitHub](https://github.com/rapichmoney) · [Написать мне](https://t.me/rapichmoney) · [Telegram-канал](https://t.me/rapichlinkmoney)
-
-VPN-приложение для Windows с отдельным управлением zapret. C# / .NET 9 / WPF.
-
-[Скачать установщик](https://github.com/rapichmoney/Tunnelito/releases/latest) · [Сообщить об ошибке](https://github.com/rapichmoney/Tunnelito/issues)
-
-![Tunnelito: интерфейс Orbit с тестовой подпиской](docs/images/tunnelito-orbit.png)
+<details>
+<summary>Установка, возможности и история версий</summary>
 
 ## Подключение
 
@@ -37,17 +38,17 @@ Orbit и классический интерфейс переключаются 
 
 Название при первом обновлении переходит из Tunnelito в Tunnelito за 850 мс. Повторный запуск — появление за 220 мс. Уменьшение движения Windows и настройка анимации учитываются. Знак маршрута прорисовывается один раз при переключении подключения.
 
-![Полоса подключения и насыщение названия: запись тестового окна](docs/images/tunnelito-connect.gif)
+[Полоса подключения и насыщение названия: запись тестового окна](docs/images/tunnelito-connect.gif)
 
 <details><summary>Классический интерфейс</summary>
 
-![Tunnelito: классический интерфейс с тестовыми данными](docs/images/tunnelito-classic.png)
+[Tunnelito: классический интерфейс с тестовыми данными](docs/images/tunnelito-classic.png)
 
 </details>
 
 <details><summary>Настройки</summary>
 
-![Настройки Tunnelito](docs/images/tunnelito-settings.png)
+[Настройки Tunnelito](docs/images/tunnelito-settings.png)
 
 </details>
 
@@ -55,7 +56,7 @@ Orbit и классический интерфейс переключаются 
 
 <details><summary>Исходное подключение в режиме zapret</summary>
 
-![Точка исходного подключения на тестовых данных](docs/images/tunnelito-origin.png)
+[Точка исходного подключения на тестовых данных](docs/images/tunnelito-origin.png)
 
 </details>
 
@@ -105,3 +106,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Tunnelito\installer\Build-
 В «Соединениях» запросы HTTPS-перехватчика сопоставляются с исходным приложением по локальному сокету. Отображение и настройка правила используют EXE клиента; фактический маршрут и счётчики ядра сохраняются. Если владелец неизвестен, это указано явно. Сопоставление выполняется в памяти без сохранения URL и истории запросов.
 После проверки TCP-задержки серверы в профилях и внутри групп боковой панели сортируются от меньшей задержки к большей; непроверенные и недоступные находятся в конце. Одинаковые названия не смешивают результаты: используется ID профиля.
 Окно добавления подписки также принимает одиночные ссылки VLESS/VMess/Trojan/Shadowsocks и JSON: они открываются как профиль, без попытки скачать их по HTTPS.
+
+</details>

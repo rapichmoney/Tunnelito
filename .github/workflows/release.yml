@@ -58,7 +58,10 @@ jobs:
           $publish = Join-Path $PWD ('Tunnelito/release/'+$env:RELEASE_VERSION)
           $manifest = Get-Content (Join-Path $publish 'bundled-cores/manifest.json') -Raw | ConvertFrom-Json
           $core = $manifest | Where-Object Id -eq 'sing-box'
-          dotnet run --project Tunnelito.LifecycleChecks -c Release -- (Join-Path $publish ('bundled-cores/'+$core.Executable))
+          dotnet build Tunnelito.StartupFixture -c Release
+          if ($LASTEXITCODE) { throw 'Startup fixture build failed' }
+          $fixture = Join-Path $PWD 'Tunnelito.StartupFixture/bin/Release/net9.0-windows/Tunnelito.StartupFixture.exe'
+          dotnet run --project Tunnelito.LifecycleChecks -c Release -- (Join-Path $publish ('bundled-cores/'+$core.Executable)) --startup-fixture $fixture
           if ($LASTEXITCODE) { throw 'Lifecycle checks failed' }
           & ./Tunnelito/installer/Test-Activation.ps1 -Executable (Join-Path $publish 'Tunnelito.exe')
       - name: Publish installer and SHA-256

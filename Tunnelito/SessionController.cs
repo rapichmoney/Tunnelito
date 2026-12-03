@@ -236,9 +236,9 @@ public sealed class EngineSession(Store store, Action<string> log)
             }
         }
         else { await Task.Delay(500); if (process.HasExited) throw new InvalidOperationException($"Ядро завершилось: код {process.ExitCode}."); }
-        // A ready first inbound does not mean later inbounds successfully bound.
-        await Task.Delay(200);
-        if(process.HasExited)throw new InvalidOperationException($"Ядро завершилось при запуске: код {process.ExitCode}.");
+        // A listening mixed inbound can precede Wintun creation by many seconds.
+        // Keep the transition open until every TUN has its address and auto-route.
+        await CoreStartup.Wait(process,()=>p.Core!="sing-box"||TunRuntime.Ready(File.ReadAllText(runtime)),TimeSpan.FromSeconds(30));
         if(settings.HttpsInspection)
         {
             if(inspectionPort==0)inspectionPort=AvailablePort();

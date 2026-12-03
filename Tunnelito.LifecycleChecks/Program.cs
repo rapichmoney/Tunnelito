@@ -10,6 +10,33 @@ if(args.FirstOrDefault()=="--direct")
     long ms=await Diagnostics.DirectTcp(args[1],int.Parse(args[2]));
     Console.WriteLine($"PASS direct TCP through {network.Name}: {ms} ms");return;
 }
+if(args.FirstOrDefault()=="--ready-live")
+{
+    bool ready=TunRuntime.Ready(File.ReadAllText(args[1]));Console.WriteLine("Active Windows TUN readiness: "+ready);Environment.ExitCode=ready?0:1;return;
+}
+if(args.FirstOrDefault()=="--adapter-only")
+{
+    if(!EngineSession.IsAdmin())throw new Exception("Adapter-only check needs administrator rights");
+    string adapterRoot=Path.Combine(Path.GetTempPath(),"Tunnelito-adapter-QA-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(adapterRoot);
+    var names=new HashSet<string>();
+    for(int attempt=0;attempt<3;attempt++)
+    {
+        var local=new TcpListener(IPAddress.Loopback,0);local.Start();int localPort=((IPEndPoint)local.LocalEndpoint).Port;local.Stop();
+        string config=TunRuntime.Configure($"{{\"log\":{{\"level\":\"error\"}},\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{localPort}}},{{\"type\":\"tun\",\"address\":[\"172.30.0.1/30\"],\"auto_route\":false,\"stack\":\"system\"}}],\"outbounds\":[{{\"type\":\"direct\",\"tag\":\"direct\"}}]}}");
+        string name=JsonTools.Text(JsonTools.Object(config)["inbounds"]![1]!["interface_name"]);if(!names.Add(name))throw new Exception("Adapter name was reused");
+        string file=Path.Combine(adapterRoot,attempt+".json");File.WriteAllText(file,config);
+        var start=new System.Diagnostics.ProcessStartInfo(args[1]){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};foreach(string arg in new[]{"run","-c",file})start.ArgumentList.Add(arg);
+        using var process=System.Diagnostics.Process.Start(start)!;CoreLifetime.Attach(process);
+        try
+        {
+            await CoreStartup.Wait(process,()=>TunRuntime.Ready(config),TimeSpan.FromSeconds(30));
+            await Task.Delay(1000);if(process.HasExited)throw new Exception("Adapter-only core exited after startup");
+            Console.WriteLine("PASS real Wintun create/start/stop cycle "+(attempt+1)+": "+name+" (auto_route=false; existing VPN routes unchanged)");
+        }
+        finally{if(!process.HasExited){process.Kill(true);await process.WaitForExitAsync();}}
+    }
+    Console.WriteLine("COMPLETE: 3 real adapter-only startup cycles passed.");return;
+}
 int count=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);Console.WriteLine("PASS "+label);count++;}
 string root=Path.Combine(Path.GetTempPath(),"Tunnelito-lifecycle-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
@@ -51,6 +78,17 @@ foreach(var chunk in chunks)joined=assembler.Accept(chunk.Replace("tunnelito-qr-
 Check(joined==new string('x',2000),"Legacy multipart QR packets remain readable");
 var noTunnel=TunRuntime.Configure("{\"inbounds\":[{\"type\":\"tun\",\"address\":[\"172.30.0.1/30\"]}]}",[]);
 Check(JsonTools.Text(JsonTools.Object(noTunnel)["inbounds"]![0]!["interface_name"]).StartsWith("Tunnelito-"),"Generated Windows TUN interface uses the new name");
+string nextTunnel=TunRuntime.Configure("{\"inbounds\":[{\"type\":\"tun\",\"address\":[\"172.30.0.1/30\"]}]}",[]);
+Check(JsonTools.Text(JsonTools.Object(noTunnel)["inbounds"]![0]!["interface_name"])!=JsonTools.Text(JsonTools.Object(nextTunnel)["inbounds"]![0]!["interface_name"]),"Each core start gets a new TUN name even within one app process");
+string readyConfig="{\"inbounds\":[{\"type\":\"tun\",\"interface_name\":\"fixture-tun\",\"address\":[\"172.30.240.1/30\"],\"auto_route\":true}]}";
+Check(!TunRuntime.Ready(readyConfig,[]),"Listening proxy without a TUN adapter is not a ready VPN");
+Check(!TunRuntime.Ready(readyConfig,[new("fixture-tun",true,["172.30.240.1"],false)]),"TUN address without auto-route is not ready");
+Check(!TunRuntime.Ready(readyConfig,[new("old-tun",true,["172.30.240.1"],true)]),"A previous TUN adapter cannot satisfy a new start");
+Check(!TunRuntime.Ready(readyConfig,[new("fixture-tun",false,["172.30.240.1"],true)]),"A disabled adapter cannot satisfy startup readiness");
+Check(TunRuntime.Ready(readyConfig,[new("fixture-tun",true,["172.30.240.1"],true)]),"Address, interface and auto-route confirm TUN readiness");
+var splitConfig=JsonTools.Object(readyConfig);splitConfig["inbounds"]![0]!["route_address"]=new JsonArray("203.0.113.0/24");
+Check(TunRuntime.Ready(splitConfig.ToJsonString(),[new("fixture-tun",true,["172.30.240.1"],false,["203.0.113.0/24"])]),"Intentional split routes do not require a default route");
+Check(!TunRuntime.Ready(splitConfig.ToJsonString(),[new("fixture-tun",true,["172.30.240.1"],false,[])]),"Custom auto-route must exist before reporting readiness");
 string bad=Path.Combine(root,"bad");Directory.CreateDirectory(Path.Combine(bad,LegacyCompatibility.Name));File.WriteAllText(Path.Combine(bad,LegacyCompatibility.Name,"profiles.json"),"{");
 try{UserData.Migrate(bad);throw new Exception("Invalid JSON accepted");}catch(JsonException){Check(Directory.Exists(Path.Combine(bad,LegacyCompatibility.Name))&&!Directory.Exists(Path.Combine(bad,"Tunnelito")),"Corrupt input does not move or overwrite user data");}
 string core=args.FirstOrDefault()??Environment.GetEnvironmentVariable("TUNNELITO_TEST_SING_BOX")??throw new Exception("Pass sing-box.exe for real lifecycle tests");
@@ -75,4 +113,27 @@ try
     await session.Connect(profile,false);Check(session.ProxyRunning,"The same server reconnects after stopping");
 }
 finally{await session.StopAll();}
+int delayedIndex=Array.IndexOf(args,"--startup-fixture");
+if(delayedIndex>=0)
+{
+    if(!EngineSession.IsAdmin())throw new Exception("Delayed startup check needs administrator rights for session preflight; the fixture does not change networking");
+    var isolated=new Store(Path.Combine(root,"delayed-startup"));
+    isolated.Settings.Engines["sing-box"]=args[delayedIndex+1];isolated.Settings.Connection=new(false,false,port);isolated.Settings.SharedQuickRoutes=[];
+    var originalProfile=SharedRouting.Copy(profile);isolated.Profiles.Add(originalProfile);isolated.Save();
+    var delayed=new EngineSession(isolated,Console.WriteLine);
+    try
+    {
+        await delayed.Connect(originalProfile,false);int originalPid=delayed.Proxy!.Id;
+        isolated.Settings.Connection=new(true,false,port);
+        var changed=SharedRouting.Copy(originalProfile);changed.QuickRoutes=[new("domain","example.invalid","@direct",true)];
+        bool rejected=false;var watch=System.Diagnostics.Stopwatch.StartNew();
+        try{await delayed.Reconfigure(changed);}catch(InvalidOperationException){rejected=true;}
+        Check(rejected&&watch.ElapsedMilliseconds>=1400,"Late TUN failure after the mixed listener opened is rejected inside the transition");
+        Check(delayed.ProxyRunning&&delayed.ActiveProfile!.Id==originalProfile.Id&&delayed.Proxy!.Id!=originalPid,"Late startup failure rolls back to the same previous server");
+        Check(!delayed.ActiveRuntimeConfig.Contains("interface_name"),"Rollback retains the working transport instead of the failed TUN configuration");
+        await Task.Delay(1800);
+        Check(delayed.ProxyRunning&&!delayed.Busy,"Restored connection stays running after the late failure observation completes");
+    }
+    finally{await delayed.StopAll();}
+}
 Console.WriteLine($"COMPLETE: {count} migration/lifecycle checks passed.");

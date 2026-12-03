@@ -26,6 +26,8 @@ Check(!File.ReadAllBytes(Path.Combine(folder,"https-inspection","authority.dpapi
 using var another=HttpsCertificate.Load(Path.Combine(folder,"second"));Check(another.Thumbprint!=certificate.Thumbprint,"Separate installations do not share certificate keys");
 var rules=new[]{new QuickRoute("domain_suffix","root.example.test","@proxy"),new QuickRoute("domain","explicit.example.test","@direct",true)};
 var policy=new HttpsAutoPolicy();
+Check(HttpsAutoPolicy.PreserveOriginTls("auth.openai.com")&&HttpsAutoPolicy.PreserveOriginTls("chatgpt.com")&&HttpsAutoPolicy.PreserveOriginTls("ab.chatgpt.com"),"OpenAI authentication and Codex hosts preserve origin TLS");
+Check(!HttpsAutoPolicy.PreserveOriginTls("openai.com.example.org")&&!HttpsAutoPolicy.PreserveOriginTls("notopenai.com")&&!HttpsAutoPolicy.PreserveOriginTls("example.org"),"TLS preservation uses exact domain boundaries");
 Check(policy.Begin("cdn.example.test","root.example.test","GET",403,false,rules),"403 GET with proxied parent qualifies for a single retry");
 Check(!policy.Begin("cdn.example.test","root.example.test","GET",403,false,rules),"Repeated 403 retries are throttled");
 Check(!policy.Begin("post.example.test","root.example.test","POST",403,false,rules),"POST is never automatically replayed");
@@ -153,6 +155,17 @@ if(args.Contains("--tls")||args.Contains("--system-trust"))
         Check(stuckResult.StatusCode==HttpStatusCode.OK&&await stuckResult.Content.ReadAsStringAsync()=="complete-tls-vpn-body"&&inspector.Policy.Learnt("tls-stuck.example.test"),"Stalled real TLS body is replaced by a fully validated VPN TLS response"); }
         if(systemTrust)
         {
+            tlsNormal.Status=200;tlsNormal.Payload="origin-openai-fixture";tlsNormal.Stall=false;tlsNormal.Chunked=false;
+            using(var passthrough=new HttpsInspectionProxy(tlsFolder,new Preferences{RoutingPreset="proxy"},new Profile(),new Uri("http://127.0.0.1:"+tlsNormal.Port),tlsVpn.Port,direct.Port,Port()))
+            {
+                var inspected=(Titanium.Web.Proxy.ProxyServer)typeof(HttpsInspectionProxy).GetField("server",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(passthrough)!;
+                int decrypted=0;inspected.BeforeRequest+=(_,_)=>{decrypted++;return Task.CompletedTask;};
+                using var passClient=new HttpClient(new HttpClientHandler{Proxy=new WebProxy(passthrough.Endpoint),UseProxy=true}){Timeout=TimeSpan.FromSeconds(12)};
+                int beforeNormal=tlsNormal.Requests,beforeVpn=tlsVpn.Requests;
+                using var passResponse=await passClient.GetAsync("https://auth.openai.com/");
+                Check(await passResponse.Content.ReadAsStringAsync()=="origin-openai-fixture"&&decrypted==0,"OpenAI CONNECT reaches the normal core without decrypting the login request");
+                Check(tlsNormal.Requests==beforeNormal+1&&tlsVpn.Requests==beforeVpn,"TLS preservation retains the original configured proxy path rather than direct egress");
+            }
             tlsNormal.Payload=new string('Z',4*1024*1024+1);tlsNormal.Chunked=false;tlsNormal.Stall=true;
             var excludedSettings=new Preferences{HttpsExcludedDomains=["tls-excluded.example.test"]};
             using var excluded=new HttpsInspectionProxy(tlsFolder,excludedSettings,new Profile(),new Uri("http://127.0.0.1:"+tlsNormal.Port),tlsVpn.Port,direct.Port,Port());

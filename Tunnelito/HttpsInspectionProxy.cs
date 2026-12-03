@@ -50,7 +50,7 @@ public sealed class HttpsInspectionProxy:IDisposable
         {
             Owners.Watch(e);
             string host=e.HttpClient.Request.RequestUri.IdnHost;
-            if(!HttpsAutoPolicy.PublicHost(host)||settings.HttpsExcludedDomains.Any(d=>RuleMatching.DomainIn(host,d)))
+            if(!HttpsAutoPolicy.PublicHost(host)||HttpsAutoPolicy.PreserveOriginTls(host)||settings.HttpsExcludedDomains.Any(d=>RuleMatching.DomainIn(host,d)))
             {
                 e.DecryptSsl=false;
                 if(IPAddress.TryParse(normal.HostName,out var local)&&IPAddress.IsLoopback(local))e.HttpClient.UpStreamEndPoint=Owners.ReserveSource(e,local);

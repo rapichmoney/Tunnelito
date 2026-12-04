@@ -10,4 +10,4 @@ installer/core-cache/
 *.log
 *.pfx
 *.key
-Tunnelito.ModernChecks/modern.png
+src/Tunnelito.ModernChecks/modern.png

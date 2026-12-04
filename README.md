@@ -1,7 +1,7 @@
 <div align="center">
   <h1>Tunnelito</h1>
   <p>VPN и маршруты приложений на Windows</p>
-  <img src="https://raw.githubusercontent.com/rapichmoney/Tunnelito/2e506953de8723cdab0fa76aa5c64480433f6538/docs/readme/tunnelito-live.gif" width="820" alt="Запись окна установленного Tunnelito">
+  <img src="docs/readme/tunnelito-live.gif" width="820" alt="Запись окна установленного Tunnelito">
   <p><a href="https://github.com/rapichmoney/Tunnelito/releases/latest"><img src="docs/readme/download-graphite.png" width="156" alt="Скачать последний релиз"></a> &nbsp; <a href="https://github.com/rapichmoney/Tunnelito#star-button"><img src="docs/readme/star-graphite.png" width="156" alt="Поставить звезду репозиторию на GitHub"></a></p>
   <p><a href="https://github.com/rapichmoney/Tunnelito/issues">Сообщить об ошибке</a> · <a href="https://t.me/rapichlinkmoney">Telegram</a></p>
 </div>
@@ -91,13 +91,13 @@ Orbit и классический интерфейс переключаются 
 Нужны .NET SDK 9 и Inno Setup 6. Проект и пространства имён сохраняют техническое имя Tunnelito.
 
 ```powershell
-dotnet build .\Tunnelito\Tunnelito.csproj -c Release
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Tunnelito\installer\Build-Installer.ps1 -Repository rapichmoney/Tunnelito
+dotnet build .\src\Tunnelito\Tunnelito.csproj -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\Tunnelito\installer\Build-Installer.ps1 -Repository rapichmoney/Tunnelito
 ```
 
-Установщик появится в `Tunnelito/installer/output`. `cores.lock.json` закрепляет версии и SHA-256 ядер. Пользовательские данные в пакет не входят. Публикация тега `v<версия>` запускает сборку GitHub Actions.
+Установщик появится в `src/Tunnelito/installer/output`. `cores.lock.json` закрепляет версии и SHA-256 ядер. Пользовательские данные в пакет не входят. Публикация тега `v<версия>` запускает сборку GitHub Actions.
 
-Земля использует данные Natural Earth; сведения в [Orbit/NOTICE.md](Tunnelito/Orbit/NOTICE.md). Лицензии библиотек и ядер включены в пакет.
+Земля использует данные Natural Earth; сведения в [Orbit/NOTICE.md](src/Tunnelito/Orbit/NOTICE.md). Лицензии библиотек и ядер включены в пакет.
 
 Для UDP в sing-box Tunnelito каждые две секунды проверяет владельцев локальных портов Windows. Если ядро не определило процесс, резервное правило применяет маршрут приложения по его порту. Общие порты и порты с неизвестным владельцем пропускаются. Уже открытое соединение сохраняет прежний маршрут до переподключения; при закрытии программы список портов обновляется автоматически.
 

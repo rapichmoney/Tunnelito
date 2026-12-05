@@ -52,9 +52,10 @@ public static class ServerPicker
         if (p.Core is not ("sing-box" or "Xray") || !p.AutoCandidate) return false;
         try { _ = TestConfig(p, 32080); return true; } catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException) { return false; }
     }
+    public static bool Compatible(Profile profile,Preferences settings)=>Eligible(profile)&&(profile.Core=="sing-box"||settings.Connection?.Tun!=true&&!settings.HttpsInspection);
     public static async Task<List<ServerScore>> Measure(Store store, Action<string> log, CancellationToken cancellation)
     {
-        var candidates = store.Profiles.Where(Eligible).ToArray();
+        var candidates = store.Profiles.Where(p=>Compatible(p,store.Settings)).ToArray();
         if (candidates.Length == 0) throw new InvalidOperationException("Нет подходящих серверов sing-box или Xray с одним удалённым выходом.");
         return await MeasureProfiles(store, candidates, score => log($"Проверка / {score.Profile.Name}: {score.Result}"), cancellation, useCache:true);
     }

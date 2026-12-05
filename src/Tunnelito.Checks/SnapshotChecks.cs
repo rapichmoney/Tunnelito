@@ -39,6 +39,7 @@ static class SnapshotChecks
         snapshot.CheckedUtc=DateTimeOffset.UtcNow.AddMinutes(-11);check(!snapshot.Fresh,"Snapshot expires after ten minutes");
         snapshot.CheckedUtc=DateTimeOffset.UtcNow.AddMinutes(1);check(!snapshot.Fresh,"Future snapshot timestamp is not trusted");
         var p=new Profile{Core="Xray",Config="""{"inbounds":[{"protocol":"tun","port":123}],"routing":{"rules":[{"outboundTag":"direct"}]},"api":{},"outbounds":[{"protocol":"vless","tag":"proxy","settings":{"vnext":[{"address":"example.com","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001"}]}]},"streamSettings":{"network":"ws","security":"tls"}},{"protocol":"freedom","tag":"direct"}]}"""};
+        check(ServerPicker.Compatible(p,new Preferences())&&!ServerPicker.Compatible(p,new Preferences{Connection=new(true,true,2080)})&&!ServerPicker.Compatible(p,new Preferences{HttpsInspection=true}),"Automatic selection excludes Xray when TUN or HTTPS inspection is required");
         string original=p.Config;var config=ServerPicker.TestConfig(p,32080);
         check(config["inbounds"]!.AsArray().Count==1&&config["inbounds"]![0]!["protocol"]!.ToString()=="http"&&config["routing"]==null&&config["api"]==null,"Xray probe discards original listeners routing and API");
         check(config["outbounds"]!.AsArray().Count==1&&config["outbounds"]![0]!["protocol"]!.ToString()=="vless"&&p.Config==original,"Xray probe retains transport without mutating profile");

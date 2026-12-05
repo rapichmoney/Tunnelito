@@ -76,6 +76,21 @@ public partial class Workspace
         }
         Visit(Tabs);
     }
+    public async Task ModernVerifyServer(Profile profile)
+    {
+        if(!ServerPicker.Eligible(profile)||ConnectionSnapshots.Get(store,profile)?.Fresh==true)return;
+        if(ModernBusy)throw new InvalidOperationException("Дождись текущей операции.");
+        automationBusy=true;UpdateStatus();
+        try
+        {
+            await ServerPicker.MeasureProfiles(store,[profile],score=>Dispatcher.Invoke(()=>
+            {
+                Write("HTTPS / "+score.Profile.Name+": "+score.Result);ConnectionSnapshotsChanged?.Invoke();
+            }),connectionCancel.Token);
+        }
+        finally{automationBusy=false;UpdateStatus();}
+    }
+    public event Action? ConnectionSnapshotsChanged;
     public Store ModernStore=>store;
     public EngineSession ModernSession=>session;
     public Profile? ModernProfile=>selected;

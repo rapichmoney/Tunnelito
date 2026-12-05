@@ -45,6 +45,25 @@ static class Program
                     Check(Tree<Button>(tree).Where(b=>b.Tag?.ToString()==fast.Id||b.Tag?.ToString()==slow.Id).Select(b=>b.Tag?.ToString()).SequenceEqual(new[]{fast.Id,slow.Id}),"Orbit sidebar uses the same numeric delay order");
                 }
                 Check(backend.ModernProfile?.Id==profile.Id,mode+" latency sorting preserves the selected profile");
+                var filter=(ComboBox)window.FindName("ProfileCoreFilter");
+                filter.SelectedIndex=2;Call(window,"RefreshProfiles");
+                Check(!Tree<TextBlock>(rows).Any(t=>t.Text is "Fast QA" or "Slow QA"),mode+" Xray filter hides sing-box profiles");
+                filter.SelectedIndex=1;Call(window,"RefreshProfiles");
+                Check(Tree<TextBlock>(rows).Any(t=>t.Text=="Fast QA"),mode+" sing-box filter includes sing-box profiles");
+                filter.SelectedIndex=0;
+                Call(window,"SnapshotButtonState",true,false);var probe=(Button)window.FindName("ProfileProbeButton");
+                Check(((System.Windows.Media.SolidColorBrush)probe.Background).Color==System.Windows.Media.Color.FromRgb(115,58,58)&&probe.Content.ToString()=="Отменить проверку",mode+" running probe is red and offers cancellation");
+                Call(window,"SnapshotButtonState",false,true);
+                Check(((System.Windows.Media.SolidColorBrush)probe.Background).Color==System.Windows.Media.Color.FromRgb(40,82,59)&&probe.Content.ToString()=="Проверка завершена",mode+" completed probe is green and labelled as finished");
+                if(Environment.GetEnvironmentVariable("TUNNELITO_QA_CAPTURE") is {Length:>0} capture)
+                {
+                    Call(window,"SelectPage",1);Pump();Directory.CreateDirectory(capture);
+                    var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(window);
+                    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                    using(var file=File.Create(Path.Combine(capture,mode+"-snapshot.png")))encoder.Save(file);
+                    Call(window,"SelectPage",0);
+                }
+                Call(window,"SnapshotButtonState",false,false);
                 backend.ModernStore.Profiles.Remove(slow);backend.ModernStore.Profiles.Remove(fast);Call(window,"RefreshProfiles");
                 using(var importDialog=new DisposableSubscriptionDialog(window))
                 {

@@ -16,11 +16,11 @@ public partial class Workspace
         pingBusy=true; StartServerPing.IsEnabled=false; StopServerPing.IsEnabled=true;
         pingCancellation=CancellationTokenSource.CreateLinkedTokenSource(connectionCancel.Token);
         serverLatencies.Clear(); ServerPingsTable.ItemsSource=serverLatencies;
-        ServerPingsStatus.Text="Проверка TCP напрямую, в обход VPN…";
+        ServerPingsStatus.Text="Проверка HTTPS через каждый сервер…";
         try
         {
-            await ServerLatencyProbe.Run(profiles,row=>Dispatcher.Invoke(()=>{int index=0;while(index<serverLatencies.Count&&(serverLatencies[index].Milliseconds??long.MaxValue)<=(row.Milliseconds??long.MaxValue))index++;serverLatencies.Insert(index,row);ServerPingsStatus.Text="Получено результатов: "+serverLatencies.Count;}),pingCancellation.Token);
-            ServerPingsStatus.Text="Проверено адресов: "+serverLatencies.Count+". TCP включает разрешение DNS; доступность HTTPS проверяется отдельно.";
+            await ServerPicker.MeasureProfiles(store,profiles,score=>Dispatcher.Invoke(()=>{var row=new ServerLatency(score.Profile.Name,score.Profile.Core,"HTTPS",score.Result,score.Milliseconds){ProfileId=score.Profile.Id};int index=0;while(index<serverLatencies.Count&&(serverLatencies[index].Milliseconds??long.MaxValue)<=(row.Milliseconds??long.MaxValue))index++;serverLatencies.Insert(index,row);ServerPingsStatus.Text="Получено результатов: "+serverLatencies.Count;}),pingCancellation.Token);
+            ServerPingsStatus.Text="Проверено адресов: "+serverLatencies.Count+". HTTPS проверен через отдельные процессы ядер.";
         }
         catch(OperationCanceledException) { ServerPingsStatus.Text="Проверка отменена. Получено результатов: "+serverLatencies.Count; }
         finally { pingCancellation.Dispose(); pingCancellation=null; pingBusy=false; StartServerPing.IsEnabled=true; StopServerPing.IsEnabled=false; }

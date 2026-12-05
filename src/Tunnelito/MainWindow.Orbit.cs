@@ -70,6 +70,7 @@ public partial class MainWindow
     void OrbitSearchChanged(object sender,TextChangedEventArgs e){if(initialized&&!legacyUi)RefreshOrbitTree();}
     void RefreshOrbitTree()
     {
+        LoadConnectionSnapshots();
         if(legacyUi)return;OrbitServerTree.Children.Clear();orbitRows.Clear();string query=OrbitServerSearch.Text.Trim();
         foreach(var group in backend.ModernStore.Profiles.Where(p=>p.Core!="zapret"&&(query.Length==0||p.Name.Contains(query,StringComparison.CurrentCultureIgnoreCase)||OrbitGroup(p).Contains(query,StringComparison.CurrentCultureIgnoreCase))).GroupBy(OrbitGroup).OrderBy(g=>g.Key=="Мои конфигурации"?1:0))
         {
@@ -86,15 +87,15 @@ public partial class MainWindow
                 var row=new Grid();row.ColumnDefinitions.Add(new(){Width=new GridLength(32)});row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
                 row.Children.Add(new CountryFlag{Code=OrbitPlace(profile)?.Code??"",VerticalAlignment=VerticalAlignment.Center});
                 var text=new StackPanel{Margin=new Thickness(6,0,0,0)};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=13,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis});text.Children.Add(new TextBlock{Text=profile.Core,FontSize=10,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,3,0,0)});Grid.SetColumn(text,1);row.Children.Add(text);
-                var latency=new TextBlock{Text=latencyResults.GetValueOrDefault(profile.Id,""),FontSize=10,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(6,0,0,0),VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(latency,2);row.Children.Add(latency);
-                var pick=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,9,10,9),Margin=new Thickness(0,1,0,1),Tag=profile.Id,ToolTip=profile.Name};pick.Click+=async(_,_)=>await OrbitSelectServer(profile);System.Windows.Automation.AutomationProperties.SetName(pick,"Выбрать сервер: "+profile.Name);body.Children.Add(pick);orbitRows[profile.Id]=pick;
+                var latency=new TextBlock{Text=ConnectionSnapshots.Get(backend.ModernStore,profile) is {} report?(report.Milliseconds is long ms?$"{ms} мс · {report.PassedSites}/3":$"{report.PassedSites}/3 HTTPS"):latencyResults.GetValueOrDefault(profile.Id,""),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details,MaxWidth=100,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=10,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(6,0,0,0),VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(latency,2);row.Children.Add(latency);
+                var pick=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,9,10,9),Margin=new Thickness(0,1,0,1),Tag=profile.Id,ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details??profile.Name};pick.Click+=async(_,_)=>await OrbitSelectServer(profile);System.Windows.Automation.AutomationProperties.SetName(pick,"Выбрать сервер: "+profile.Name);body.Children.Add(pick);orbitRows[profile.Id]=pick;
             }
         }
         if(OrbitServerTree.Children.Count==0)OrbitServerTree.Children.Add(new TextBlock{Text="Ничего не найдено",Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(12)});
     }
     async Task OrbitSelectServer(Profile profile)
     {
-        try{if(backend.ModernBusy||orbitRequestBusy)return;backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);if(!backend.ModernSelect(profile))return;if(backend.ModernSession.ProxyRunning){orbitRequestBusy=true;RefreshOrbit();await backend.ModernSession.SwitchProfile(profile);}SelectPage(0);}
+        try{if(backend.ModernBusy||orbitRequestBusy)return;backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);if(!backend.ModernSelect(profile))return;if(backend.ModernSession.ProxyRunning){orbitRequestBusy=true;RefreshOrbit();await backend.ModernVerifyServer(profile);await backend.ModernSession.SwitchProfile(profile);}SelectPage(0);}
         catch(Exception ex){Toast(ex.Message);}finally{orbitRequestBusy=false;RefreshFromBackend();}
     }
     async void OrbitVpnModeClick(object sender,RoutedEventArgs e)

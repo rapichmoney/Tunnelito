@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         MinWidth=Math.Min(legacyUi?1040:1000,Width);MinHeight=Math.Min(legacyUi?740:680,Height);
         backend=new Workspace();backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
         backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshFromBackend);
+        backend.ConnectionSnapshotsChanged+=()=>Dispatcher.BeginInvoke(()=>{RefreshProfiles();if(!legacyUi)RefreshOrbitTree();});
         backend.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml")});
         foreach(var pair in new[]{("Page","#101318"),("Surface","#1B1E25"),("Ink","#ECEEF2"),("Muted","#9DA3AF"),("Line","#3D4350"),("Accent","#D2DAE6"),("Selected","#303641"),("Action","#444C59")})backend.Resources[pair.Item1]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Item2));
         if(backend.ThemeChoice.Parent is FrameworkElement themePanel)themePanel.Visibility=Visibility.Collapsed;
@@ -196,20 +197,54 @@ public partial class MainWindow : Window
     void GroupChanged(object sender,SelectionChangedEventArgs e){if(initialized&&!loadingUi)RefreshProfiles();}
     void RefreshProfiles()
     {
-        if(ProfileRows==null)return;ProfileRows.Children.Clear();string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
-        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group),latencyMilliseconds))
+        if(ProfileRows==null)return;LoadConnectionSnapshots();ProfileRows.Children.Clear();string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
+        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds))
         {
             var row=new Grid{Margin=new Thickness(0,0,0,12)};row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new(){Width=new GridLength(160)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});
-            var text=new StackPanel{Margin=new Thickness(0,0,12,0)};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · TCP: "+latencyResults.GetValueOrDefault(profile.Id,"не проверен"),FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
+            var text=new StackPanel{Margin=new Thickness(0,0,12,0),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details};text.MouseLeftButtonUp+=(_,_)=>{var report=ConnectionSnapshots.Get(backend.ModernStore,profile);if(report!=null)MessageBox.Show(this,report.Details,"Проверка подключения",MessageBoxButton.OK,MessageBoxImage.Information);};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · "+latencyResults.GetValueOrDefault(profile.Id,"HTTPS не проверен"),FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
             var change=new Button{Content="Настроить",Margin=new Thickness(0,0,10,0)};change.Click+=(_,_)=>{if(backend.ModernSelect(profile))ShowAdvanced(1);};Grid.SetColumn(change,1);row.Children.Add(change);
             var pick=new Button{Content=backend.ModernProfile?.Id==profile.Id?"Выбран":"Выбрать"};pick.Click+=(_,_)=>{try{backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);backend.ModernSelect(profile);RefreshFromBackend();RefreshProfiles();}catch(Exception ex){Toast(ex.Message);}};Grid.SetColumn(pick,2);row.Children.Add(pick);ProfileRows.Children.Add(row);
         }
     }
+    bool snapshotBusy;
+    CancellationTokenSource? snapshotCancel;
+    void SnapshotButtonState(bool running,bool finished=false)
+    {
+        ProfileProbeButton.Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#733A3A":finished?"#28523B":"#293E50"));
+        ProfileProbeButton.BorderBrush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#AE6767":finished?"#528368":"#4B697E"));
+        ProfileProbeButton.Content=running?"Отменить проверку":finished?"Проверка завершена":"Проверить подключения";
+        OrbitPingAll.ToolTip=running?"Отменить проверку":"Проверить HTTPS через все серверы";
+    }
     async void ProbeServers(object sender,RoutedEventArgs e)
     {
-        var button=(Button)sender;button.IsEnabled=false;
-        try{latencyResults.Clear();latencyMilliseconds.Clear();await ServerLatencyProbe.Run(backend.ModernStore.Profiles.Where(p=>p.Core!="zapret"),r=>Dispatcher.Invoke(()=>{RecordLatency(r);RefreshProfiles();if(!legacyUi)RefreshOrbitTree();}),lifetime.Token);Toast("TCP проверен напрямую, в обход VPN. HTTPS проверяется отдельно.");}catch(Exception ex){Toast(ex.Message);}finally{button.IsEnabled=true;}
+        if(snapshotBusy){snapshotCancel?.Cancel();return;}
+        snapshotBusy=true;snapshotCancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);SnapshotButtonState(true);bool finished=false;
+        string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
+        var profiles=backend.ModernStore.Profiles.Where(p=>ReferenceEquals(sender,OrbitPingAll)||((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
+        try
+        {
+            await ServerPicker.MeasureProfiles(backend.ModernStore,profiles,r=>Dispatcher.Invoke(()=>
+            {
+                LoadConnectionSnapshots();RefreshProfiles();if(!legacyUi)RefreshOrbitTree();
+                Toast(r.Profile.Name+": "+r.Result);
+            }),snapshotCancel.Token);
+            finished=true;Toast("HTTPS проверен через серверы. Наведи на результат для подробностей.");
+        }
+        catch(OperationCanceledException){Toast("Проверка отменена");}
+        catch(Exception ex){Toast(ex.Message);}
+        finally{snapshotBusy=false;snapshotCancel.Dispose();snapshotCancel=null;SnapshotButtonState(false,finished);}
     }
+    void LoadConnectionSnapshots()
+    {
+        foreach(var profile in backend.ModernStore.Profiles)
+        {
+            var snapshot=ConnectionSnapshots.Get(backend.ModernStore,profile);
+            if(snapshot==null)continue;
+            latencyMilliseconds[profile.Id]=snapshot.Milliseconds;
+            latencyResults[profile.Id]=snapshot.Summary+(snapshot.Fresh?"":" · устарел");
+        }
+    }
+
     void RecordLatency(ServerLatency result)
     {
         if(result.ProfileId.Length==0)return;

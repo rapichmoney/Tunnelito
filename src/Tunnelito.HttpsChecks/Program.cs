@@ -114,6 +114,13 @@ using(var client=new HttpClient(new HttpClientHandler{Proxy=new WebProxy(inspect
     using var largeResult=await client.SendAsync(largeRequest);
     Check((await largeResult.Content.ReadAsByteArrayAsync()).Length==complete.Payload.Length&&unusedVpn.Requests==0,"Unknown-length body exceeding the buffer limit switches to streaming without losing bytes");
 }
+using(var untrustedSnapshot=new Upstream(200,certificate))
+{
+    bool rejected=false;
+    try{await ConnectionSnapshots.Request(new Uri("http://127.0.0.1:"+untrustedSnapshot.Port),new Uri("https://snapshot.example.test/"),200,"fixture",CancellationToken.None);}
+    catch(HttpRequestException){rejected=true;}
+    Check(rejected,"Server snapshot rejects an untrusted HTTPS certificate without bypassing validation");
+}
 if(args.Contains("--tls")||args.Contains("--system-trust"))
 {
     try
@@ -149,6 +156,17 @@ if(args.Contains("--tls")||args.Contains("--system-trust"))
         using var response=await client.SendAsync(request);Check((int)response.StatusCode==200&&tlsNormal.Requests==1&&tlsVpn.Requests==1,"Real HTTPS with trusted leaf: 403 is retried over VPN and becomes 200");
         Check(!systemTrust||handler.ServerCertificateCustomValidationCallback==null,"System-trust check uses standard TLS validation without certificate overrides");
         Check(inspector.Policy.Learnt("tls-cdn.example.test"),"TLS success creates temporary contextual rule");
+        if(systemTrust)
+        {
+            tlsNormal.Status=200;tlsNormal.Payload="snapshot-fixture";tlsNormal.Stall=false;tlsNormal.Chunked=false;
+            var proxy=new Uri("http://127.0.0.1:"+tlsNormal.Port);var target=new Uri("https://snapshot.example.test/");
+            var measured=await ConnectionSnapshots.Request(proxy,target,200,"snapshot-fixture",CancellationToken.None);
+            Check(measured>=0,"Server snapshot reads a complete HTTPS response with standard system trust");
+            bool wrongBody=false;try{await ConnectionSnapshots.Request(proxy,target,200,"different",CancellationToken.None);}catch(InvalidDataException){wrongBody=true;}
+            Check(wrongBody,"Server snapshot rejects an unexpected HTTPS body");
+            tlsNormal.Status=302;bool redirect=false;try{await ConnectionSnapshots.Request(proxy,target,200,"snapshot-fixture",CancellationToken.None);}catch(InvalidDataException){redirect=true;}
+            Check(redirect,"Server snapshot rejects a redirect instead of treating it as success");
+        }
         if(systemTrust){ tlsNormal.Status=200;tlsNormal.Payload="truncated-tls-body";tlsNormal.Stall=true;tlsNormal.Chunked=true;tlsVpn.Payload="complete-tls-vpn-body";
         using var stuckRequest=new HttpRequestMessage(HttpMethod.Get,"https://tls-stuck.example.test/file.js");stuckRequest.Headers.Referrer=new Uri("https://root.example.test/");
         using var stuckResult=await client.SendAsync(stuckRequest);

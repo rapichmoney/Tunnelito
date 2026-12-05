@@ -13,7 +13,7 @@ public partial class Workspace
         {
             if(profile.Core is "sing-box" or "Xray")ModernSaveConnection(mode=="tun",true,common.LocalPort);
             SaveEngines();HttpsResult.Text="Не проверено";
-            if(session.ProxyRunning)await session.SwitchProfile(profile);else await ConnectAutomatically(profile,false);
+            if(session.ProxyRunning){await ModernVerifyServer(profile);await session.SwitchProfile(profile);}else await ConnectAutomatically(profile,false);
         }
         catch{store.Settings.Connection=previous;store.Save();DisplayProfile();throw;}
     }

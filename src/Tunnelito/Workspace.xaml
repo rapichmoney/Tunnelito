@@ -703,9 +703,9 @@
               <Expander Header="Задержка серверов (TCP)" Margin="0,0,0,14">
         <StackPanel Margin="0,12,0,0">
          <WrapPanel><Button x:Name="StartServerPing" Content="Проверить серверы группы" Click="CheckServerLatency"/><Button x:Name="StopServerPing" Content="Отмена" Click="CancelServerPing" IsEnabled="False" Margin="8,0,0,0"/></WrapPanel>
-         <TextBlock x:Name="ServerPingsStatus" Text="TCP-проверка серверов выбранной группы. VPN не переключается." Style="{StaticResource Caption}" Margin="0,8,0,8"/>
+         <TextBlock x:Name="ServerPingsStatus" Text="HTTPS-проверка серверов выбранной группы. VPN не переключается." Style="{StaticResource Caption}" Margin="0,8,0,8"/>
          <DataGrid x:Name="ServerPingsTable" Height="150" RowBackground="{DynamicResource Surface}" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Line}" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}">
-          <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Профиль" Binding="{Binding Profile}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Ядро" Binding="{Binding Core}" Width="80"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Сервер" Binding="{Binding Server}" Width="200"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="TCP" Binding="{Binding Result}" SortMemberPath="Milliseconds" Width="180"/></DataGrid.Columns>
+          <DataGrid.Columns><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Профиль" Binding="{Binding Profile}" Width="*"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Ядро" Binding="{Binding Core}" Width="80"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="Сервер" Binding="{Binding Server}" Width="200"/><DataGridTextColumn ElementStyle="{StaticResource ConnectionCell}" Header="HTTPS" Binding="{Binding Result}" SortMemberPath="Milliseconds" Width="180"/></DataGrid.Columns>
          </DataGrid>
         </StackPanel>
        </Expander>

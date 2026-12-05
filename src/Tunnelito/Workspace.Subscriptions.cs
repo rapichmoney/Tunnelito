@@ -33,6 +33,12 @@ public partial class Workspace
             if (ProfileList.SelectedItem is Profile current) { selected = current; DisplayProfile(); }
             ActionMessage.Text = $"Подписка обновлена. Добавлено: {result.Added}; обновлено: {result.Updated}; пропущено: {download.Batch.Warnings.Count}. Работающее подключение не менялось.";
             Write($"Подписка обновлена: добавлено {result.Added}, обновлено {result.Updated}.");
+            ActionMessage.Text="Подписка сохранена. Проверяю HTTPS через её серверы…";
+            await ServerPicker.MeasureProfiles(store,store.Profiles.Where(p=>p.SubscriptionId==source.Id),score=>Dispatcher.Invoke(()=>
+            {
+                ActionMessage.Text=score.Profile.Name+": "+score.Result;ConnectionSnapshotsChanged?.Invoke();
+            }),connectionCancel.Token);
+            ActionMessage.Text="Подписка сохранена, проверка серверов завершена.";
         }
         finally { subscriptionBusy = false; }
     }

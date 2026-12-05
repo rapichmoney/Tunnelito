@@ -75,9 +75,9 @@ public partial class Workspace
     }
     async Task<Profile> PickServer(CancellationToken cancellation)
     {
-        AutomationStatus.Text = "Проверяю серверы: три HTTPS-запроса на каждый…";
+        AutomationStatus.Text = "Проверяю серверы: три сайта через каждый сервер…";
         var results = await ServerPicker.Measure(store, Write, cancellation); Scores(results);
-        var best = ServerPicker.Best(results) ?? throw new InvalidOperationException("Ни один сервер не дал два успешных HTTPS-ответа. Подключение не запущено.");
+        var best = ServerPicker.Best(results) ?? throw new InvalidOperationException("Ни один сервер не прошёл проверку трёх сайтов. Подключение не запущено.");
         AutomationStatus.Text = "Выбран: " + best.Name + ". Автоматических переключений после подключения нет.";
         return best;
     }
@@ -119,6 +119,14 @@ public partial class Workspace
             bool withZapret = includeZapret??WithZapret.IsChecked == true;
             if (withZapret && store.Settings.AutoZapret && !session.ZapretRunning) withZapret = await Audit(cancellation);
             if (store.Settings.AutoServer) profile = await PickServer(cancellation);
+            else if(ServerPicker.Eligible(profile)&&ConnectionSnapshots.Get(store,profile)?.Fresh!=true)
+            {
+                AutomationStatus.Text="Проверяю выбранный сервер…";
+                await ServerPicker.MeasureProfiles(store,[profile],score=>Dispatcher.Invoke(()=>
+                {
+                    AutomationStatus.Text=score.Result;Write("HTTPS / "+score.Profile.Name+": "+score.Result);ConnectionSnapshotsChanged?.Invoke();
+                }),cancellation);
+            }
             cancellation.ThrowIfCancellationRequested();
             selected = profile; loading = true; RefreshProfiles(); ProfileList.SelectedItem = profile; loading = false; DisplayProfile();
             await session.Connect(profile, withZapret);

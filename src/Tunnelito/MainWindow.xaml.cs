@@ -228,7 +228,7 @@ public partial class MainWindow : Window
                 LoadConnectionSnapshots();RefreshProfiles();if(!legacyUi)RefreshOrbitTree();
                 Toast(r.Profile.Name+": "+r.Result);
             }),snapshotCancel.Token);
-            finished=true;Toast("HTTPS проверен через серверы. Наведи на результат для подробностей.");
+            finished=true;Toast("");
         }
         catch(OperationCanceledException){Toast("Проверка отменена");}
         catch(Exception ex){Toast(ex.Message);}

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Xml.Linq;
@@ -33,7 +33,7 @@ public static class StartupRegistration
             try
             {
                 if(taskName==null)
-                    try{folder.DeleteTask(LegacyCompatibility.Name+".Startup."+UserSid,0);}catch(COMException ex)when((uint)ex.HResult==0x80070002){}
+                    try{folder.DeleteTask(LegacyCompatibility.Name+".Startup."+UserSid,0);}catch(Exception ex)when((ex is COMException or FileNotFoundException) && (uint)ex.HResult==0x80070002){}
                 if (enabled)
                 {
                     if (!File.Exists(executable)) throw new FileNotFoundException("Приложение для автозапуска не найдено.");
@@ -43,7 +43,7 @@ public static class StartupRegistration
                 else
                 {
                     try { folder.DeleteTask(name, 0); }
-                    catch (Exception ex) when (ex is COMException or FileNotFoundException && (uint)ex.HResult == 0x80070002) { }
+                    catch (Exception ex) when ((ex is COMException or FileNotFoundException) && (uint)ex.HResult == 0x80070002) { }
                 }
             }
             finally { Marshal.FinalReleaseComObject(folder); }

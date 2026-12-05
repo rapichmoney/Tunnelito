@@ -34,11 +34,22 @@ try {
     $setupProcess.WaitForExit()
     if ($setupProcess.ExitCode -ne 0) { throw ('Installer exited with code ' + $setupProcess.ExitCode) }
     if (!$InstallDirectory) {
-        $registration = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Tunnelito-Desktop-A7B02E29-4D16-47F0-B8F3-3B829E1F024D_is1'
-        $InstallDirectory = $registration.InstallLocation
+        # The installer keeps its original AppId across the Tunnelito rename.
+        $ids = @('RelayDesk-Desktop-A7B02E29-4D16-47F0-B8F3-3B829E1F024D_is1', 'Tunnelito-Desktop-A7B02E29-4D16-47F0-B8F3-3B829E1F024D_is1')
+        $roots = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')
+        foreach ($root in $roots) {
+            foreach ($id in $ids) {
+                $registration = Get-ItemProperty -LiteralPath (Join-Path $root $id) -ErrorAction SilentlyContinue
+                if ($registration.InstallLocation -and (Test-Path -LiteralPath (Join-Path $registration.InstallLocation 'Tunnelito.exe') -PathType Leaf)) {
+                    $InstallDirectory = $registration.InstallLocation
+                    break
+                }
+            }
+            if ($InstallDirectory) { break }
+        }
+        if (!$InstallDirectory) { throw 'Installed Tunnelito directory not found. Open Tunnelito using its shortcut.' }
     }
     $appPath = Join-Path $InstallDirectory 'Tunnelito.exe'
-    if (!(Test-Path -LiteralPath $appPath)) { $appPath = Join-Path $InstallDirectory 'Tunnelito.exe' }
     if (!(Test-Path -LiteralPath $appPath)) { throw 'Installed application not found.' }
     $pendingPath = Join-Path $DataFolder 'pending-app-update.json'
     if (Test-Path -LiteralPath $pendingPath) { Remove-Item -LiteralPath $pendingPath -Force }

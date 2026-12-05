@@ -120,7 +120,7 @@
        <Border x:Name="AdvancedPanel" Style="{StaticResource Panel}" Margin="0,12,0,0" Visibility="Collapsed"><StackPanel><TextBlock Text="Все параметры профиля и программы" FontSize="19" FontWeight="SemiBold"/><Button Content="TUN, DNS, JSON, ядра и автоматика…" Click="OpenAdvanced" HorizontalAlignment="Left" Margin="0,12"/><Button Content="Обновления и журнал выпуска…" Click="OpenUpdates" HorizontalAlignment="Left"/><TextBlock Text="Сохранены прежний редактор JSON, импорт подписок, ядра, диагностика и автозапуск." Style="{StaticResource MutedText}" Margin="0,12,0,0"/></StackPanel></Border>
       </StackPanel>
      </Grid></ScrollViewer>
-     <Border Grid.Row="1" BorderBrush="#42554B" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0"><TextBlock x:Name="Notice" Text="Профили и настройки хранятся на этом компьютере." Style="{StaticResource MutedText}"/></Border>
+     <Border Grid.Row="1" BorderBrush="#42554B" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0"><TextBlock x:Name="Notice" Style="{StaticResource MutedText}"/></Border>
     </Grid>
    </Grid>
    <Border Grid.Row="2" Background="#B00F1218" CornerRadius="0,0,12,12"><Grid Margin="22,0"><TextBlock x:Name="BuildVersion" FontSize="12" Foreground="#C9D1DE" VerticalAlignment="Center"/><TextBlock x:Name="MaterialLabel" Text="Белый ASCII · чёрный фон" FontSize="12" Foreground="#9098A6" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></Border>

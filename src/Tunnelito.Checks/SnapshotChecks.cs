@@ -32,10 +32,16 @@ static class SnapshotChecks
     }
     public static async Task Run(Action<bool,string> check)
     {
-        var snapshot=new ConnectionSnapshot{Sites=[new("a",2,100,"",20),new("b",2,150,"",30),new("c",2,200,"",40)]};
+        var snapshot=new ConnectionSnapshot{Sites=[new("a",2,100,"",20),new("b",2,150,"",30),new("c",2,200,"",40),new("Discord API",2,150,""),new("Telegram Web",2,150,""),new("Steam API",2,150,"")]};
         check(snapshot.Passed&&snapshot.Milliseconds==150,"HTTPS snapshot requires every site and uses median delay");
         snapshot.Sites[2]=new("c",1,20,"timeout");
-        check(!snapshot.Passed&&snapshot.Milliseconds==null&&snapshot.PassedSites==2,"Partial site success never qualifies for automatic selection");
+        check(!snapshot.Passed&&snapshot.Milliseconds==null&&snapshot.PassedSites==5,"Partial site success never qualifies for automatic selection");
+        check(ConnectionSnapshots.ValidBody("{\"url\":\"wss://gateway.discord.gg\"}",200,"@discord")&&!ConnectionSnapshots.ValidBody("{\"url\":\"wss://other.example\"}",200,"@discord"),"Discord probe verifies the gateway response rather than any HTTP 200");
+        check(ConnectionSnapshots.ValidBody("<html><title>Telegram Web</title><script src='app.js'></script>",200,"@telegram")&&!ConnectionSnapshots.ValidBody("<html>Blocked</html>",200,"@telegram"),"Telegram probe rejects an unrelated success page");
+        check(ConnectionSnapshots.ValidBody("{\"servertime\":123,\"servertimestring\":\"test\"}",200,"@steam")&&!ConnectionSnapshots.ValidBody("{\"error\":\"blocked\"}",200,"@steam"),"Steam probe validates server info without credentials");
+        check(!ConnectionSnapshots.ValidBody("{\"servertime\":{},\"servertimestring\":\"test\"}",200,"@steam"),"Malformed Steam response is rejected without throwing");
+        var incomplete=new ConnectionSnapshot{Sites=[new("a",2,1,""),new("b",2,1,""),new("c",2,1,"")]};
+        check(!incomplete.Passed&&incomplete.Milliseconds==null,"Old three-site snapshot cannot qualify as a service-verified server");
         snapshot.CheckedUtc=DateTimeOffset.UtcNow.AddMinutes(-11);check(!snapshot.Fresh,"Snapshot expires after ten minutes");
         snapshot.CheckedUtc=DateTimeOffset.UtcNow.AddMinutes(1);check(!snapshot.Fresh,"Future snapshot timestamp is not trusted");
         var p=new Profile{Core="Xray",Config="""{"inbounds":[{"protocol":"tun","port":123}],"routing":{"rules":[{"outboundTag":"direct"}]},"api":{},"outbounds":[{"protocol":"vless","tag":"proxy","settings":{"vnext":[{"address":"example.com","port":443,"users":[{"id":"00000000-0000-0000-0000-000000000001"}]}]},"streamSettings":{"network":"ws","security":"tls"}},{"protocol":"freedom","tag":"direct"}]}"""};
@@ -44,7 +50,7 @@ static class SnapshotChecks
         check(config["inbounds"]!.AsArray().Count==1&&config["inbounds"]![0]!["protocol"]!.ToString()=="http"&&config["routing"]==null&&config["api"]==null,"Xray probe discards original listeners routing and API");
         check(config["outbounds"]!.AsArray().Count==1&&config["outbounds"]![0]!["protocol"]!.ToString()=="vless"&&p.Config==original,"Xray probe retains transport without mutating profile");
         var folder=Path.Combine(Path.GetTempPath(),"Tunnelito-snapshot-check-"+Guid.NewGuid().ToString("N"));var store=new Store(folder);store.Profiles.Add(p);
-        ConnectionSnapshots.Save(store,p,snapshot);check(ConnectionSnapshots.Get(store,p)?.PassedSites==2,"Snapshot survives disk reload");
+        ConnectionSnapshots.Save(store,p,snapshot);check(ConnectionSnapshots.Get(store,p)?.PassedSites==5,"Snapshot survives disk reload");
         p.Config+=" ";check(ConnectionSnapshots.Get(store,p)==null,"Config change invalidates cached snapshot");p.Config=original;
         store.Settings.Engines[p.Core]="changed.exe";check(ConnectionSnapshots.Get(store,p)==null,"Core change invalidates cached snapshot");
         var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();int targetPort=((IPEndPoint)listener.LocalEndpoint).Port;

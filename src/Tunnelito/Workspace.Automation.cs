@@ -75,9 +75,9 @@ public partial class Workspace
     }
     async Task<Profile> PickServer(CancellationToken cancellation)
     {
-        AutomationStatus.Text = "Проверяю серверы: три сайта через каждый сервер…";
+        AutomationStatus.Text = "Проверяю серверы: сайты и сервисы через каждый сервер…";
         var results = await ServerPicker.Measure(store, Write, cancellation); Scores(results);
-        var best = ServerPicker.Best(results) ?? throw new InvalidOperationException("Ни один сервер не прошёл проверку трёх сайтов. Подключение не запущено.");
+        var best = ServerPicker.Best(results) ?? throw new InvalidOperationException("Ни один сервер не прошёл проверку сайтов и сервисов. Подключение не запущено.");
         AutomationStatus.Text = "Выбран: " + best.Name + ". Автоматических переключений после подключения нет.";
         return best;
     }

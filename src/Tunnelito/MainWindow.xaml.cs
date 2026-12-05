@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         var p=backend.ModernStore.Settings;p.InterfaceMotion=state.Motion;p.AsciiBackground=state.CityMotion;p.GraphiteGlass=state.Glass;p.QuietMode=state.QuietMode;p.TrayEnabled=state.TrayEnabled;
         try{backend.ModernStore.Save();}catch(Exception ex){Toast(ex.Message);}
     }
-    void Help(object sender,RoutedEventArgs e)=>MessageBox.Show(this,"Tunnelito "+AppUpdates.CurrentVersion+"\n\nVPN и zapret управляются отдельно. Запуск ядра не доказывает доступность сети: используй проверку HTTPS.\n\nПравила общие для всех VPN и групп. Кнопка применения переподключает его.\n\nРасширенные настройки содержат JSON/YAML, подписки, ядра, диагностику и автозапуск.\n\nДанные: "+backend.ModernStore.Folder,"Tunnelito");
+    void Help(object sender,RoutedEventArgs e)=>new AboutWindow(backend.ModernStore.Folder){Owner=this}.ShowDialog();
     void Minimize(object sender,RoutedEventArgs e)=>HideToTray();
     void Maximize(object sender,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     void ClosePreview(object sender,RoutedEventArgs e)=>Close();

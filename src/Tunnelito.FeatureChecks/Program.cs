@@ -45,6 +45,21 @@ static class Program
                     Check(Tree<Button>(tree).Where(b=>b.Tag?.ToString()==fast.Id||b.Tag?.ToString()==slow.Id).Select(b=>b.Tag?.ToString()).SequenceEqual(new[]{fast.Id,slow.Id}),"Orbit sidebar uses the same numeric delay order");
                 }
                 Check(backend.ModernProfile?.Id==profile.Id,mode+" latency sorting preserves the selected profile");
+                var aboutTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};bool aboutShown=false;
+                aboutTimer.Tick+=(_,_)=>
+                {
+                    var about=app.Windows.OfType<AboutWindow>().FirstOrDefault();if(about==null)return;aboutTimer.Stop();
+                    Check(about.Owner==window&&about.Background is System.Windows.Media.SolidColorBrush,mode+" About uses an owned themed window");
+                    Check(Tree<TextBlock>(about).Any(t=>t.Text=="Версия "+AppUpdates.CurrentVersion)&&Tree<Button>(about).Any(b=>b.Content?.ToString()=="Открыть папку данных"),mode+" About shows current version and data-folder action");
+                    Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord API")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains the service checks and their limits");
+                    if(Environment.GetEnvironmentVariable("TUNNELITO_QA_CAPTURE") is {Length:>0} folder)
+                    {
+                        Directory.CreateDirectory(folder);var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)about.ActualWidth,(int)about.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(about);
+                        var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));using(var file=File.Create(Path.Combine(folder,mode+"-about.png")))png.Save(file);
+                    }
+                    aboutShown=true;about.Close();
+                };
+                aboutTimer.Start();Call(window,"Help",window,new RoutedEventArgs());Check(aboutShown,mode+" About command opens the new dialog");
                 var filter=(ComboBox)window.FindName("ProfileCoreFilter");
                 filter.SelectedIndex=2;Call(window,"RefreshProfiles");
                 Check(!Tree<TextBlock>(rows).Any(t=>t.Text is "Fast QA" or "Slow QA"),mode+" Xray filter hides sing-box profiles");

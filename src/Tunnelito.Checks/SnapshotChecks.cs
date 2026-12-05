@@ -32,6 +32,23 @@ static class SnapshotChecks
     }
     public static async Task Run(Action<bool,string> check)
     {
+        using(var limited=new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)429))
+        {
+            var now=DateTimeOffset.UtcNow;limited.Headers.RetryAfter=new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            check(ProbeRequestBudget.RetryAt(limited,now)==now.AddSeconds(120),"Probe cooldown respects Retry-After seconds");
+            check(ProbeRequestBudget.RetryAt(limited,now,"{\"retry_after\":3600}")==now.AddHours(1),"Probe cooldown reads Discord JSON retry_after");
+        }
+        string? previousFolder=Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable("TUNNELITO_DATA_DIR",Path.Combine(Path.GetTempPath(),"Tunnelito-budget-QA-"+Guid.NewGuid().ToString("N")));
+            ProbeRequestBudget.Block("rate-fixture.example.test",DateTimeOffset.UtcNow.AddMinutes(5));bool blocked=false;
+            try{using var slot=await ProbeRequestBudget.Enter("rate-fixture.example.test",CancellationToken.None);}catch(ProbeRateLimitException){blocked=true;}
+            check(blocked&&File.Exists(Path.Combine(UserData.Folder,"probe-rate-limits.json")),"Rate cooldown is persisted and stops a following probe before network I/O");
+        }
+        finally{Environment.SetEnvironmentVariable("TUNNELITO_DATA_DIR",previousFolder);}
+        check(ConnectionSnapshots.ValidBody("User-agent: *\nDisallow: /api/",200,"@discord-web"),"Discord check validates its HTTPS resource without using the API");
+        check(new ConnectionSnapshot{Sites=[new("a",2,1,""),new("b",2,1,""),new("c",2,1,""),new("Discord HTTPS",1,1,"",null,1),new("d",2,1,""),new("e",2,1,"")]}.Passed,"Discord needs one real request rather than duplicate API samples");
         var snapshot=new ConnectionSnapshot{Sites=[new("a",2,100,"",20),new("b",2,150,"",30),new("c",2,200,"",40),new("Discord API",2,150,""),new("Telegram Web",2,150,""),new("Steam API",2,150,"")]};
         check(snapshot.Passed&&snapshot.Milliseconds==150,"HTTPS snapshot requires every site and uses median delay");
         snapshot.Sites[2]=new("c",1,20,"timeout");

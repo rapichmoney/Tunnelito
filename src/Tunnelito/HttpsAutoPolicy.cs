@@ -15,7 +15,7 @@ public sealed class HttpsAutoPolicy
     public static bool PublicHost(string host)=>host.Contains('.')&&host!="localhost"&&!host.EndsWith(".local",StringComparison.OrdinalIgnoreCase)&&!IPAddress.TryParse(host,out _);
     // Authentication and Codex transports retain the origin certificate and end-to-end TLS.
     // This affects decryption only; CONNECT still uses the configured core and routing rules.
-    public static bool PreserveOriginTls(string host)=>new[]{"openai.com","chatgpt.com","oaistatic.com","oaiusercontent.com"}.Any(domain=>RuleMatching.DomainIn(host,domain));
+    public static bool PreserveOriginTls(string host)=>new[]{"openai.com","chatgpt.com","oaistatic.com","oaiusercontent.com","discord.com","discord.gg","discord.media","discordapp.com","discordapp.net"}.Any(domain=>RuleMatching.DomainIn(host,domain));
     public static string? DomainRoute(string host,IEnumerable<QuickRoute> rules)
     {
         var rule=rules.FirstOrDefault(r=>r.Kind switch{"domain"=>host.Equals(r.Value,StringComparison.OrdinalIgnoreCase),"domain_suffix"=>RuleMatching.DomainIn(host,r.Value),"domain_keyword"=>host.Contains(r.Value,StringComparison.OrdinalIgnoreCase),_=>false});

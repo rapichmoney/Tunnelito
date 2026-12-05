@@ -25,7 +25,7 @@ public sealed class AboutWindow : ThemedWindow
         var version=new TextBlock{Text="Версия "+AppUpdates.CurrentVersion,FontSize=13,Margin=new Thickness(0,0,0,22)};version.SetResourceReference(TextBlock.ForegroundProperty,"Muted");body.Children.Add(version);
         Add("Подключение","VPN и zapret включаются отдельно. Запуск ядра ещё не подтверждает доступ к интернету — проверь подключение по HTTPS.");
         Add("Профили и правила","Правила общие для всех профилей и групп. Применение правил переподключает работающий VPN. Правила приложений требуют sing-box с TUN.");
-        Add("Проверка серверов","Проверка показывает доступ к контрольным сайтам, Discord API, Telegram Web и Steam API через выбранный сервер. Она не проверяет голос Discord, вход в аккаунты или скорость загрузки игр.");
+        Add("Проверка серверов","Проверка показывает доступ к контрольным сайтам, Discord HTTPS, Telegram Web и Steam API через выбранный сервер. Она не проверяет голос Discord, вход в аккаунты или скорость загрузки игр.");
         Add("Настройки","Здесь доступны подключение и DNS, JSON/YAML, подписки, диагностика и запуск вместе с Windows.");
         var divider=new Border{BorderThickness=new Thickness(0,1,0,0),Margin=new Thickness(0,8,0,16)};divider.SetResourceReference(Border.BorderBrushProperty,"Line");body.Children.Add(divider);
         body.Children.Add(new TextBlock{Text="Данные на этом компьютере",FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,6)});

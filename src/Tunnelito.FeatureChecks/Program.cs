@@ -51,7 +51,7 @@ static class Program
                     var about=app.Windows.OfType<AboutWindow>().FirstOrDefault();if(about==null)return;aboutTimer.Stop();
                     Check(about.Owner==window&&about.Background is System.Windows.Media.SolidColorBrush,mode+" About uses an owned themed window");
                     Check(Tree<TextBlock>(about).Any(t=>t.Text=="Версия "+AppUpdates.CurrentVersion)&&Tree<Button>(about).Any(b=>b.Content?.ToString()=="Открыть папку данных"),mode+" About shows current version and data-folder action");
-                    Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord API")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains the service checks and their limits");
+                    Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord HTTPS")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains the service checks and their limits");
                     if(Environment.GetEnvironmentVariable("TUNNELITO_QA_CAPTURE") is {Length:>0} folder)
                     {
                         Directory.CreateDirectory(folder);var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)about.ActualWidth,(int)about.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(about);

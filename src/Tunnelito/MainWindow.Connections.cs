@@ -8,6 +8,7 @@ namespace Tunnelito;
 public partial class MainWindow
 {
     bool connectionMenuOpen;
+    bool reconnectingConnections;
     readonly Dictionary<string,DemoConnection> selectedConnections=new(StringComparer.Ordinal);
     string connectionProfile="";
     int connectionSort=-1;
@@ -66,7 +67,15 @@ public partial class MainWindow
         }
         UpdateConnectionSelection();
     }
-    void UpdateConnectionSelection(){ConnectionSelectionCount.Text="Выбрано: "+selectedConnections.Count;ConfigureSelectedConnections.IsEnabled=selectedConnections.Count>0;ConnectionBatchToolbar.Visibility=selectedConnections.Count>0?Visibility.Visible:Visibility.Collapsed;}
+    void UpdateConnectionSelection(){ConnectionSelectionCount.Text="Выбрано: "+selectedConnections.Count;ConfigureSelectedConnections.IsEnabled=selectedConnections.Count>0;ReconnectSelectedConnections.IsEnabled=selectedConnections.Count>0&&backend.ModernCanReconnectConnections&&!reconnectingConnections;ConnectionBatchToolbar.Visibility=selectedConnections.Count>0?Visibility.Visible:Visibility.Collapsed;}
+    async void ReconnectConnections(object sender,RoutedEventArgs e)
+    {
+        if(reconnectingConnections||selectedConnections.Count==0)return;
+        var ids=selectedConnections.Keys.ToArray();reconnectingConnections=true;UpdateConnectionSelection();
+        try{int count=await backend.ModernReconnectConnections(ids);selectedConnections.Clear();Toast($"Закрыто соединений: {count}. VPN продолжает работать; приложения могут подключиться заново по действующим правилам.");}
+        catch(Exception ex){Toast("Не удалось закрыть выбранные соединения: "+ex.Message);}
+        finally{reconnectingConnections=false;RefreshConnections();}
+    }
     static readonly string[] ConnectionLabels=["Приложение","Назначение","Тип","Маршрут","Выбрано правилом"];
     TextBox[] ConnectionFilters()=>[ConnectionAppFilter,ConnectionDestinationFilter,ConnectionTypeFilter,ConnectionRouteFilter,ConnectionRuleFilter];
     void InitializeConnectionFilters()

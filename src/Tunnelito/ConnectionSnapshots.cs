@@ -20,7 +20,11 @@ public sealed class ConnectionSnapshot
     public bool Passed=>Sites.Count==TotalSites&&PassedSites==TotalSites;
     public bool Fresh=>DateTimeOffset.UtcNow-CheckedUtc<TimeSpan.FromMinutes(10) && CheckedUtc<=DateTimeOffset.UtcNow;
     public long? Milliseconds=>Passed?Median(Sites.Where(x=>x.Milliseconds.HasValue).Select(x=>x.Milliseconds!.Value)):null;
-    public string Summary=>Error.Length>0?Error: $"{(Passed?"Проверен":PassedSites==0?"Недоступен":"Нестабильно")}: {PassedSites}/{TotalSites} · "+(Milliseconds is long ms?$"{ms} мс":"HTTPS не пройден");
+    public long? AverageMilliseconds
+    {
+        get { var values=Sites.Where(x=>x.Successful==x.Attempts&&x.Attempts>0&&x.Milliseconds.HasValue).Select(x=>(double)x.Milliseconds!.Value).ToArray();return values.Length>0?(long)Math.Round(values.Average(),MidpointRounding.AwayFromZero):null; }
+    }
+    public string Summary=>Error.Length>0?Error: $"{(Passed?"Проверен":PassedSites==0?"Недоступен":"Нестабильно")} {PassedSites}:{TotalSites}"+(AverageMilliseconds is long ms?$" · {ms} мс":"");
     public string Details=>Summary+"\n"+CheckedUtc.ToLocalTime().ToString("dd.MM HH:mm:ss")+"\n"+string.Join("\n",Sites.Select(x=>$"{x.Host}: {x.Successful}/{x.Attempts} · "+(x.Milliseconds is long ms?$"{ms} мс":x.Error)+(x.Spread is long spread?$" · разброс {spread} мс":"")));
     public static long Median(IEnumerable<long> values){var a=values.Order().ToArray();return a.Length==0?0:(a[(a.Length-1)/2]+a[a.Length/2])/2;}
 }

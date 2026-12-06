@@ -51,8 +51,11 @@ static class SnapshotChecks
         check(new ConnectionSnapshot{Sites=[new("a",2,1,""),new("b",2,1,""),new("c",2,1,""),new("Discord HTTPS",1,1,"",null,1),new("d",2,1,""),new("e",2,1,"")]}.Passed,"Discord needs one real request rather than duplicate API samples");
         var snapshot=new ConnectionSnapshot{Sites=[new("a",2,100,"",20),new("b",2,150,"",30),new("c",2,200,"",40),new("Discord API",2,150,""),new("Telegram Web",2,150,""),new("Steam API",2,150,"")]};
         check(snapshot.Passed&&snapshot.Milliseconds==150,"HTTPS snapshot requires every site and uses median delay");
+        check(snapshot.AverageMilliseconds==150&&snapshot.Summary=="Проверен 6:6 · 150 мс","Compact snapshot shows mean of six successful sites");
         snapshot.Sites[2]=new("c",1,20,"timeout");
         check(!snapshot.Passed&&snapshot.Milliseconds==null&&snapshot.PassedSites==5,"Partial site success never qualifies for automatic selection");
+        check(snapshot.AverageMilliseconds==140&&snapshot.Summary=="Нестабильно 5:6 · 140 мс","Failed site is excluded from displayed mean without treating failure as zero");
+        check(new ConnectionSnapshot().AverageMilliseconds==null&&new ConnectionSnapshot().Summary=="Недоступен 0:6","No successful samples do not invent a delay");
         check(ConnectionSnapshots.ValidBody("{\"url\":\"wss://gateway.discord.gg\"}",200,"@discord")&&!ConnectionSnapshots.ValidBody("{\"url\":\"wss://other.example\"}",200,"@discord"),"Discord probe verifies the gateway response rather than any HTTP 200");
         check(ConnectionSnapshots.ValidBody("<html><title>Telegram Web</title><script src='app.js'></script>",200,"@telegram")&&!ConnectionSnapshots.ValidBody("<html>Blocked</html>",200,"@telegram"),"Telegram probe rejects an unrelated success page");
         check(ConnectionSnapshots.ValidBody("{\"servertime\":123,\"servertimestring\":\"test\"}",200,"@steam")&&!ConnectionSnapshots.ValidBody("{\"error\":\"blocked\"}",200,"@steam"),"Steam probe validates server info without credentials");

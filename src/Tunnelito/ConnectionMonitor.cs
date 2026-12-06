@@ -51,6 +51,16 @@ public sealed class ConnectionMonitor : IDisposable
         var data = JsonTools.Object(await response.Content.ReadAsStringAsync(cancellation));
         return Parse(data, JsonTools.Object(config), zapret, arguments);
     }
+    public async Task<bool> Close(string config,string id,CancellationToken cancellation)
+    {
+        if(string.IsNullOrWhiteSpace(id)||id.Length>256)throw new InvalidOperationException("Не определён идентификатор соединения.");
+        var endpoint=Endpoint(config);
+        using var request=new HttpRequestMessage(HttpMethod.Delete,new Uri(endpoint.Address,"/connections/"+Uri.EscapeDataString(id)));
+        if(endpoint.Secret.Length>0)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",endpoint.Secret);
+        using var response=await http.SendAsync(request,cancellation);
+        if(response.StatusCode==HttpStatusCode.NotFound)return false;
+        response.EnsureSuccessStatusCode();return true;
+    }
     public static List<ConnectionRow> Parse(JsonObject data, JsonObject config, bool? zapret, string[] arguments)
     {
         var types = config["outbounds"]?.AsArray().OfType<JsonObject>().Where(o => o["tag"] != null).ToDictionary(o => JsonTools.Text(o["tag"]), o => JsonTools.Text(o["type"]) == "direct" && !string.IsNullOrEmpty(JsonTools.Text(o["detour"])) ? "chain" : JsonTools.Text(o["type"])) ?? new();

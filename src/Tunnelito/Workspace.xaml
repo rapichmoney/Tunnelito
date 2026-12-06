@@ -659,7 +659,7 @@
        <TextBlock Text="sing-box и mihomo показывают текущие соединения, Xray — историю выбранных выходов за 3 минуты. Область zapret показывает совпадение фильтра. Список хранится в памяти и не отправляется на ВДС." Style="{StaticResource Caption}" Margin="0,8,0,12" />
       </StackPanel>
       <DockPanel Grid.Row="1" Margin="0,0,0,12">
-       <CheckBox x:Name="PauseConnections" Content="Пауза" DockPanel.Dock="Right" Margin="12,0,0,0" />
+       <Button x:Name="ReconnectConnectionsButton" Content="Переподключить выбранные" Click="ReconnectSelectedClick" IsEnabled="False" DockPanel.Dock="Right" Margin="12,0,0,0" ToolTip="Закрыть выбранные соединения без остановки VPN. Доступно для sing-box и mihomo."/><CheckBox x:Name="PauseConnections" Content="Пауза" DockPanel.Dock="Right" Margin="12,0,0,0" />
        <TextBox x:Name="ConnectionFilter" TextChanged="ConnectionFilterChanged" ToolTip="Фильтр: Discord, vesktop, домен, маршрут" />
       </DockPanel>
       <StackPanel Grid.Row="2" Margin="0,0,0,12">
@@ -667,7 +667,7 @@
        <TextBlock Text="Нажми на адрес, чтобы настроить маршрут. В sing-box также доступен выбор приложения. Сортировка сохраняется при обновлении списка." Style="{StaticResource Caption}" Margin="0,6,0,0"/>
        <TextBlock x:Name="ConnectionActionStatus" TextWrapping="Wrap" Margin="0,8,0,0"/>
       </StackPanel>
-      <DataGrid x:Name="ConnectionsTable" Grid.Row="3" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" RowBackground="{DynamicResource Surface}" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Line}">
+      <DataGrid x:Name="ConnectionsTable" SelectionMode="Extended" SelectionUnit="FullRow" SelectionChanged="ReconnectSelectionChanged" Grid.Row="3" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False" Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" RowBackground="{DynamicResource Surface}" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Line}">
 
        <DataGrid.Columns>
         <DataGridTemplateColumn Header="Приложение" SortMemberPath="Application" Width="150">

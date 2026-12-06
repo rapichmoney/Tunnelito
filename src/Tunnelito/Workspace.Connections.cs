@@ -14,6 +14,32 @@ public partial class Workspace
     bool readingConnections;
     List<ConnectionRow> connectionRows = new();
     readonly ConnectionCollection displayedConnections = new();
+    bool reconnectingSelected;
+    void ReconnectSelectionChanged(object sender,System.Windows.Controls.SelectionChangedEventArgs e)=>ReconnectConnectionsButton.IsEnabled=ConnectionsTable.SelectedItems.Count>0&&ModernCanReconnectConnections&&!reconnectingSelected;
+    async void ReconnectSelectedClick(object sender,RoutedEventArgs e)
+    {
+        if(reconnectingSelected)return;
+        var ids=ConnectionsTable.SelectedItems.OfType<ConnectionRow>().Select(r=>r.Id).ToArray();if(ids.Length==0)return;
+        reconnectingSelected=true;ReconnectConnectionsButton.IsEnabled=false;
+        try{int count=await ModernReconnectConnections(ids);ConnectionsStatus.Text=$"Закрыто соединений: {count}. VPN продолжает работать; приложения могут подключиться заново по действующим правилам.";}
+        catch(Exception ex){ConnectionsStatus.Text="Не удалось закрыть выбранные соединения: "+ProgramJournal.Clean(ex.Message);}
+        finally{reconnectingSelected=false;ReconnectSelectionChanged(sender,null!);}
+    }
+    public bool ModernCanReconnectConnections=>session.ProxyRunning&&session.ActiveProfile?.Core is "sing-box" or "mihomo"&&!session.Busy;
+    public async Task<int> ModernReconnectConnections(IEnumerable<string> selectedIds)
+    {
+        if(!ModernCanReconnectConnections)throw new InvalidOperationException("Закрытие выбранных соединений доступно для работающего sing-box или mihomo. Xray сообщает только историю маршрутов.");
+        string profileId=session.ActiveProfile!.Id,core=session.ActiveProfile.Core;
+        string config=File.ReadAllText(Path.Combine(store.Folder,profileId+(core=="mihomo"?".runtime.yaml":".runtime.json")));
+        if(core=="mihomo")config=MihomoConnections.MonitorConfig(config);
+        var ids=selectedIds.Distinct(StringComparer.Ordinal).Where(id=>connectionRows.Any(r=>r.Id==id)).ToArray();int closed=0;
+        foreach(string id in ids)
+        {
+            if(!ModernCanReconnectConnections||session.ActiveProfile?.Id!=profileId)throw new InvalidOperationException("Подключение изменилось. Повтори выбор соединений.");
+            if(await connectionMonitor.Close(config,id,connectionCancel.Token))closed++;
+        }
+        await ReadConnections();return closed;
+    }
     void InitializeConnections()
     {
         ConnectionsTable.ItemsSource = displayedConnections;
@@ -53,9 +79,9 @@ public partial class Workspace
     {
         if (ConnectionsTable == null) return;
         var filter = ConnectionFilter.Text.Trim();
-        var selectedId = (ConnectionsTable.SelectedItem as ConnectionRow)?.Id;
+        var selectedIds = ConnectionsTable.SelectedItems.OfType<ConnectionRow>().Select(r=>r.Id).ToHashSet(StringComparer.Ordinal);
         displayedConnections.Replace(connectionRows.Where(r => filter.Length == 0 || (r.Application + " " + r.Destination + " " + r.Route + " " + r.Rule).Contains(filter, StringComparison.OrdinalIgnoreCase)));
-        if (selectedId != null) ConnectionsTable.SelectedItem = displayedConnections.FirstOrDefault(r => r.Id == selectedId);
+        foreach(var row in displayedConnections.Where(r=>selectedIds.Contains(r.Id)))ConnectionsTable.SelectedItems.Add(row);
     }
     void ConnectionFilterChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) => FilterConnections();
 }

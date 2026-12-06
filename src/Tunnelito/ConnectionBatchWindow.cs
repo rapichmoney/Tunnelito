@@ -25,7 +25,7 @@ public sealed class ConnectionBatchWindow:ThemedWindow
         header.Children.Add(new TextBlock{Text=$"Выбрано соединений: {connections.Length}",FontSize=22,FontWeight=FontWeights.SemiBold});
         header.Children.Add(new TextBlock{Text="Создать правила для",Margin=new Thickness(0,16,0,6)});header.Children.Add(scope);
         header.Children.Add(new TextBlock{Text="Маршрут",Margin=new Thickness(0,16,0,6)});header.Children.Add(route);header.Children.Add(status);
-        header.Children.Add(new TextBlock{Text="Точные совпадения обновляются. Новые правила ставятся выше существующих. После сохранения работающий профиль нужно переподключить кнопкой «Применить правила».",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});
+        header.Children.Add(new TextBlock{Text="Точные совпадения обновляются. Новые правила ставятся выше существующих. В sing-box правила применяются автоматически, закрывая только затронутые соединения.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});
         root.Children.Add(preview);
         scope.SelectionChanged+=(_,_)=>Update();route.SelectionChanged+=(_,_)=>Update();Update();
     }

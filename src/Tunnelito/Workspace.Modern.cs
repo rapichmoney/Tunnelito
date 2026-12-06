@@ -5,6 +5,20 @@ using System.Windows;
 namespace Tunnelito;
 public partial class Workspace
 {
+    int autoRoutesRevision;
+    public event Action<bool,string>? RoutesAutomaticallyApplied;
+    async void ScheduleAutomaticRoutes()
+    {
+        int revision=++autoRoutesRevision;await Task.Delay(300);if(revision!=autoRoutesRevision||closing||!session.ProxyRunning)return;
+        try
+        {
+            if(ModernBusy){RoutesAutomaticallyApplied?.Invoke(false,"Правила сохранены. Дождись текущей операции и нажми «Применить правила».");return;}
+            var profile=store.Profiles.FirstOrDefault(p=>p.Id==session.ActiveProfile?.Id);if(profile==null)return;
+            int? closed=await session.ApplyLiveRoutes(profile);
+            RoutesAutomaticallyApplied?.Invoke(closed.HasValue,closed.HasValue?$"Правила применены без перезапуска VPN. Закрыто затронутых соединений: {closed}. Приложения могут открыть их заново.":"Правила сохранены. Для этого изменения требуется «Применить правила»: изменились TUN, фильтр zapret или ядро не поддерживает применение без перезапуска.");
+        }
+        catch(Exception ex){RoutesAutomaticallyApplied?.Invoke(false,"Правила сохранены, но не применены: "+ProgramJournal.Clean(ex.Message));}
+    }
     public void ModernSaveFallback(string fallback)
     {
         if(!RoutingFallback.Valid(fallback))throw new InvalidOperationException("Неизвестный маршрут по умолчанию.");
@@ -177,11 +191,13 @@ public partial class Workspace
         store.Profiles.Clear();store.Profiles.AddRange(copies);store.Settings.SharedQuickRoutes=normalized;store.Settings.Connection=settings.Connection;
         try{store.Save();}catch{store.Profiles.Clear();store.Profiles.AddRange(previousProfiles);store.Settings.SharedQuickRoutes=previous;store.Settings.Connection=previousConnection;throw;}
         selected=copies.Single(p=>p.Id==profile.Id);loading=true;RefreshProfiles();ProfileList.SelectedItem=selected;loading=false;DisplayProfile();
+        ScheduleAutomaticRoutes();
     }
     public async Task ModernApplyRoutes()
     {
+        ++autoRoutesRevision;
         if(ModernBusy||HasChanges())throw new InvalidOperationException("Сохрани изменения и дождись завершения операции.");
         var profile=session.ProxyRunning?store.Profiles.Single(p=>p.Id==session.ActiveProfile!.Id):RequireProfile();
-        await session.Reconfigure(profile);
+        if(await session.ApplyLiveRoutes(profile)==null)await session.Reconfigure(profile);
     }
 }

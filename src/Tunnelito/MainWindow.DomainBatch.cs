@@ -63,7 +63,7 @@ public partial class MainWindow
             }
             int index=window.First?0:state.Rules.Count-1;
             foreach(var rule in rules)state.Rules.Insert(index++,rule);
-            if(PersistRules())Toast($"Добавлено: {rules.Count}. Обновлено: {updated}. Для текущего подключения нажми «Применить правила».");
+            if(PersistRules())Toast($"Добавлено: {rules.Count}. Обновлено: {updated}. Для sing-box правила применяются автоматически.");
         }
         catch(Exception ex){LoadProfileRules();Toast(ex.Message);}
         finally{rulesDialogOpen=false;RegisterActivity();}

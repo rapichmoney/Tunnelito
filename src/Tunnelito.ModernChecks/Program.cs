@@ -115,6 +115,7 @@ static partial class Program
         fixture.Profiles.Add(profile);fixture.Settings.LastConnectedProfileId=profile.Id;fixture.Settings.Subscriptions.Add(new(){Url="https://example.com/private-subscription",Group="Private group"});
         fixture.Settings.UiMode="classic";fixture.Settings.CheckComponentUpdates=false;fixture.Settings.InterfaceMotion=false;fixture.Settings.AsciiBackground=false;fixture.Settings.QuietMode=false;fixture.Settings.TrayEnabled=false;
         if(Environment.GetCommandLineArgs().Contains("--sort-only")){fixture.Settings.ServerLatencyDescending=true;if(Environment.GetCommandLineArgs().Contains("--orbit"))fixture.Settings.UiMode="orbit";}
+        if(Environment.GetCommandLineArgs().Contains("--auto-rules-only")){profile.ProxyUri="http://127.0.0.1:32199";fixture.Settings.Engines["sing-box"]=Environment.GetCommandLineArgs()[^1];fixture.Settings.AutoServer=false;}
         fixture.Save();string original=File.ReadAllText(Path.Combine(folder,"profiles.json"));string settings=File.ReadAllText(Path.Combine(folder,"settings.json"));
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml")});
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
@@ -123,6 +124,10 @@ static partial class Program
         {
             window=new MainWindow();window.Show();Pump(250);
             var backend=(Workspace)typeof(MainWindow).GetField("backend",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+            if(Environment.GetCommandLineArgs().Contains("--auto-rules-only"))
+            {
+                var connect=backend.ModernSession.Connect(backend.ModernProfile!,false);Wait(()=>connect.IsCompleted);connect.GetAwaiter().GetResult();int pid=backend.ModernSession.Proxy!.Id;bool? applied=null;string message="";backend.RoutesAutomaticallyApplied+=(ok,text)=>{applied=ok;message=text;};backend.ModernSaveRoutes([new("domain","live-fixture.example","@direct",true)]);Wait(()=>applied.HasValue);Check(applied==true,"Saving rules applies automatically without pressing Apply: "+message);Check(backend.ModernSession.ProxyRunning&&backend.ModernSession.Proxy!.Id==pid,"Automatic save preserves the running VPN core PID");var stop=backend.ModernSession.StopAll();Wait(()=>stop.IsCompleted);stop.GetAwaiter().GetResult();Console.WriteLine("COMPLETE: automatic live rules UI checks passed");return 0;
+            }
             if(Environment.GetCommandLineArgs().Contains("--sort-only"))
             {
                 var choice=(ComboBox)window.FindName("ProfileSortChoice");Check(choice.SelectedIndex==1,"Saved descending latency sort is restored in the window");choice.SelectedIndex=0;Pump();Check(!new Store(folder).Settings.ServerLatencyDescending,"Fastest-first selection persists immediately");choice.SelectedIndex=1;Pump();Check(new Store(folder).Settings.ServerLatencyDescending,"Slowest-first selection persists immediately");Console.WriteLine("COMPLETE: latency sort UI checks passed");return 0;

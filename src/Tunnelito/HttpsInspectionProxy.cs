@@ -17,6 +17,7 @@ public sealed class HttpsInspectionProxy:IDisposable
     readonly HttpsAutoPolicy policy=new();
     readonly Preferences settings;
     readonly Profile profile;
+    public void UpdateRoutes(IReadOnlyList<QuickRoute> routes)=>settings.SharedQuickRoutes=routes.ToList();
     readonly ExternalProxy normal,vpn,direct;
     readonly Action<string> report;
     readonly System.Security.Cryptography.X509Certificates.X509Certificate2 authority;

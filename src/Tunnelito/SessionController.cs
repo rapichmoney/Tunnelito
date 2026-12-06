@@ -5,10 +5,11 @@ using System.Security.Principal;
 
 namespace Tunnelito;
 
-public sealed class EngineSession(Store store, Action<string> log)
+public sealed partial class EngineSession(Store store, Action<string> log)
 {
     public HttpsInspectionProxy? HttpsInspector{get;private set;}
     UdpProcessRoutes? udpProcessRoutes;
+    LiveRouteSets? liveRouteSets;
     static int AvailablePort(){var socket=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);socket.Start();int port=((System.Net.IPEndPoint)socket.LocalEndpoint).Port;socket.Stop();return port;}
     public XrayConnectionHistory XrayConnections { get; } = new();
     public Process? Proxy { get; private set; }
@@ -191,6 +192,10 @@ public sealed class EngineSession(Store store, Action<string> log)
         var proxy = JsonTools.LocalProxy(network);
         if (HasLocalInput(network) && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == proxy.Port)) throw new InvalidOperationException($"Локальный порт {proxy.Port} уже занят.");
         var runtime = WriteConfig(p, false, settings, mode);
+        if(p.Core=="sing-box"&&settings.RoutingPreset=="rules")
+        {
+            liveRouteSets=LiveRouteSets.Create(File.ReadAllText(runtime),store.Folder,SharedRouting.ForProfile(p,settings),mode==ConnectionMode.Combined);File.WriteAllText(runtime,liveRouteSets.Config);
+        }
         int httpsVpn=0,httpsDirect=0;
         if(settings.HttpsInspection)
         {
@@ -286,6 +291,7 @@ public sealed class EngineSession(Store store, Action<string> log)
         bool hadProxy=proxy!=null;
         ActiveTransport="";ActiveProxy=null;ActiveRuntimeConfig="";
         ActiveZapretArguments = [];
+        liveRouteSets?.Dispose();liveRouteSets=null;
         RestoreProxy();
         try{HttpsInspector?.Dispose();}catch(Exception ex){log("Остановка HTTPS: "+ex.Message);}finally{HttpsInspector=null;}
         try{udpProcessRoutes?.Dispose();}catch(Exception ex){log("Остановка правил UDP: "+ex.Message);}finally{udpProcessRoutes=null;}

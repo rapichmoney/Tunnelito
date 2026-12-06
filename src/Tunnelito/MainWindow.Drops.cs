@@ -47,7 +47,7 @@ public partial class MainWindow
             if(existing?.Route!=candidate.Route)candidate.OutboundTag="";
             CommitRule(candidate,existing,true);SelectPage(2);
             if(dialog.ApplyNow){await backend.ModernApplyRoutes();pendingRules.Remove(backend.ModernSession.ActiveProfile?.Id??"");Toast("Правило сохранено и применено.");}
-            else Toast("Правило сохранено для всех профилей. Нажми «Применить правила» или переподключи VPN.");
+            else Toast("Правило сохранено для всех профилей. Для sing-box правила применяются автоматически.");
         }
         catch(Exception ex){Toast(ProgramJournal.Clean(ex.Message));}
         finally{rulesDialogOpen=false;RegisterActivity();}

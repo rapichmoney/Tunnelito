@@ -61,6 +61,8 @@ jobs:
           $publish = Join-Path $PWD ('Tunnelito/release/'+$env:RELEASE_VERSION)
           $manifest = Get-Content (Join-Path $publish 'bundled-cores/manifest.json') -Raw | ConvertFrom-Json
           $core = $manifest | Where-Object Id -eq 'sing-box'
+          dotnet run --project Tunnelito.Checks -c Release -- --live-routes (Join-Path $publish ('bundled-cores/'+$core.Executable))
+          if ($LASTEXITCODE) { throw 'Live rule reload checks failed' }
           dotnet build Tunnelito.StartupFixture -c Release
           if ($LASTEXITCODE) { throw 'Startup fixture build failed' }
           $fixture = Join-Path $PWD 'Tunnelito.StartupFixture/bin/Release/net9.0-windows/Tunnelito.StartupFixture.exe'

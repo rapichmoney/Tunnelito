@@ -43,6 +43,6 @@ public partial class Workspace
         var copy=store.Profiles.Single(p=>p.Id==profile.Id);
         ConnectionActionStatus.Text = dialog.Remove ? "Быстрое правило удалено. Применится при следующем подключении." : "Быстрое правило сохранено. Применится при следующем подключении.";
         if (dialog.Rule?.Zapret == true && !session.ZapretRunning) ConnectionActionStatus.Text = "Правило zapret сохранено. Включи VPN и zapret; до этого действует исходный маршрут.";
-        if (dialog.ApplyNow) { await session.Reconfigure(copy); ConnectionActionStatus.Text = dialog.Rule?.Zapret == true && !session.ZapretRunning ? "Правило сохранено. Для его применения включи zapret; пока действует исходный маршрут VPN." : "Правило применено. Уже открытые соединения были закрыты при переподключении."; }
+        if (dialog.ApplyNow) { await ModernApplyRoutes(); ConnectionActionStatus.Text = dialog.Rule?.Zapret == true && !session.ZapretRunning ? "Правило сохранено. Для его применения включи zapret; пока действует исходный маршрут VPN." : "Правило применено."; }
     });
 }

@@ -4,6 +4,9 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Tunnelito;
 
+if(args.Length==2&&args[0]=="--live-routes") { await LiveRouteChecks.Run(args[1]);return; }
+if(args.Length==2&&args[0]=="--live-rule-profile-check") { await LiveRouteChecks.CheckSavedProfile(args[1]);return; }
+
 if(args.Length==1&&args[0]=="--snapshot-live")
 {
     await SnapshotChecks.Live();return;

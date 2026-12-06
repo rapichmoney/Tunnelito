@@ -149,7 +149,7 @@ public partial class MainWindow
         var merged=ConnectionBatch.Merge(state.Rules,rules);
         state.Rules=merged;
         if(!PersistRules())return;
-        Toast($"Сохранено правил: {rules.Count}. Для работающего профиля нажми «Применить правила». Маршрут текущих соединений пока не меняется.");
+        Toast($"Сохранено правил: {rules.Count}. Для sing-box правила применяются автоматически; закрываются только затронутые соединения.");
     }
     void ConnectionFilterChanged(object sender,TextChangedEventArgs e){if(initialized)RefreshConnections();}
     void OpenConnectionActions(Button target,DemoConnection connection)
@@ -191,7 +191,7 @@ public partial class MainWindow
         if(conflicts.Count>0){OpenRuleEditor(existing,candidate.Kind,candidate,true);return;}
         try{CommitRule(candidate,existing,true);}catch(Exception ex){Toast(ex.Message);return;}
         var winner=RuleMatching.Winner(state.Rules,connection);
-        Toast("Правило для "+candidate.Name+" сохранено. Нажми «Применить правила», чтобы переподключить активный профиль.");
+        Toast("Правило для "+candidate.Name+" сохранено. Для sing-box правило применится автоматически.");
     }
     void CommitRule(RouteRule result,RouteRule? existing,bool first)
     {

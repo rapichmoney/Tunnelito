@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         backend=new Workspace();backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
         backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshFromBackend);
         backend.ConnectionSnapshotsChanged+=()=>Dispatcher.BeginInvoke(()=>{RefreshProfiles();if(!legacyUi)RefreshOrbitTree();});
+        backend.RoutesAutomaticallyApplied+=(applied,message)=>{if(applied&&backend.ModernSession.ActiveProfile is {} active)pendingRules.Remove(active.Id);Toast(message);RefreshRoutes();};
         backend.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml")});
         foreach(var pair in new[]{("Page","#101318"),("Surface","#1B1E25"),("Ink","#ECEEF2"),("Muted","#9DA3AF"),("Line","#3D4350"),("Accent","#D2DAE6"),("Selected","#303641"),("Action","#444C59")})backend.Resources[pair.Item1]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Item2));
         if(backend.ThemeChoice.Parent is FrameworkElement themePanel)themePanel.Visibility=Visibility.Collapsed;
@@ -291,7 +292,7 @@ public partial class MainWindow : Window
     }
     void OpenUpdates(object sender,RoutedEventArgs e)=>ShowAdvanced(6);
     void BackToPanel(object sender,RoutedEventArgs e){SelectPage(currentPage);RefreshFromBackend();}
-    async void ApplyRules(object sender,RoutedEventArgs e){try{await backend.ModernApplyRoutes();if(backend.ModernProfile!=null)pendingRules.Remove(backend.ModernSession.ActiveProfile?.Id??backend.ModernProfile.Id);Toast("Правила применены. Соединения переподключены.");}catch(Exception ex){Toast(ex.Message);}}
+    async void ApplyRules(object sender,RoutedEventArgs e){try{await backend.ModernApplyRoutes();if(backend.ModernProfile!=null)pendingRules.Remove(backend.ModernSession.ActiveProfile?.Id??backend.ModernProfile.Id);Toast("Правила применены.");}catch(Exception ex){Toast(ex.Message);}}
     void Toast(string text){Notice.Text=ProgramJournal.Clean(text);}
     void Save()
     {

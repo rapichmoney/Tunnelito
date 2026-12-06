@@ -50,10 +50,10 @@ public partial class MainWindow
             {
                 if(rule.Kind=="default")
                 {
-                    try{backend.ModernSaveFallback(RoutingFallback.Value(selected));foreach(var p in backend.ModernStore.Profiles)pendingRules.Add(p.Id);LoadProfileRules();Toast("Маршрут для остальных подключений сохранён. Нажми «Применить правила» или переподключи VPN.");}
+                    try{backend.ModernSaveFallback(RoutingFallback.Value(selected));foreach(var p in backend.ModernStore.Profiles)pendingRules.Add(p.Id);LoadProfileRules();Toast("Маршрут для остальных подключений сохранён. Для sing-box правила применяются автоматически.");}
                     catch(Exception ex){LoadProfileRules();Toast(ProgramJournal.Clean(ex.Message));}
                 }
-                else{rule.Route=selected;if(PersistRules())Toast("Правило сохранено. Применится при подключении или по кнопке «Применить правила».");}
+                else{rule.Route=selected;if(PersistRules())Toast("Правило сохранено. Для sing-box применяется автоматически.");}
             });
         };
         if(rule.Kind=="default")choice.ToolTip="Общий маршрут, если ни одно правило не подошло. Пресеты на главной временно перекрывают этот выбор. При выключенном zapret его маршрут возвращается к исходному профилю.";

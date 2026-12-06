@@ -8,7 +8,8 @@ public partial class MainWindow
     void InitializeKillSwitch()
     {
         var panel=new StackPanel{Margin=new Thickness(0,0,0,16)};
-        panel.Children.Add(new TextBlock{Text="Kill switch",FontSize=20,FontWeight=FontWeights.SemiBold});
+        panel.Children.Add(new TextBlock{Text="Защита при обрыве VPN",FontSize=20,FontWeight=FontWeights.SemiBold});
+        panel.Children.Add(new TextBlock{Text="Kill switch",Margin=new Thickness(0,4,0,0)});
         var toggle=new CheckBox{Content="Блокировать интернет при сбое VPN",Margin=new Thickness(0,12,0,8),IsChecked=backend.ModernStore.Settings.KillSwitchEnabled};
         RegisterName("KillSwitchToggle",toggle);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};
@@ -35,6 +36,6 @@ public partial class MainWindow
         toggle.Checked+=(_,_)=>Change(true);toggle.Unchecked+=(_,_)=>Change(false);release.Click+=(_,_)=>Change(false);
         RefreshStatus();backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshStatus);
         var border=new Border{Style=(Style)FindResource("Panel"),Child=panel,Margin=new Thickness(0,0,0,16)};
-        if(legacyUi)SettingsPage.Children.Insert(0,border);else OrbitConnectionBody.Children.Insert(1,border);
+        SettingsPage.Children.Insert(0,border);
     }
 }

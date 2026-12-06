@@ -795,6 +795,7 @@ var owned=Path.Combine(repairFixture,"components","sing-box",Guid.NewGuid().ToSt
 var migration=Path.Combine(temp,"ui-migration");Directory.CreateDirectory(migration);File.WriteAllText(Path.Combine(migration,"settings.json"),"{\"UiMode\":\"classic\",\"OrbitBackground\":\"ascii\"}");var migrated=new Store(migration);Check(migrated.Settings.UiMode=="orbit"&&migrated.Settings.OrbitBackground=="earth","Existing settings move once to Orbit with Earth");migrated.Settings.UiMode="classic";migrated.Save();Check(new Store(migration).Settings.UiMode=="classic","Later explicit classic choice survives restart");
 await SnapshotChecks.Run(Check);
 await SelectedConnectionChecks.Run(Check);
+KillSwitchConfigChecks.Run(Check);
 Console.WriteLine($"COMPLETE: {count} checks passed.");
 
 sealed class ReleaseHttpHandler(Func<System.Net.Http.HttpRequestMessage,System.Net.Http.HttpResponseMessage> respond) : System.Net.Http.HttpMessageHandler

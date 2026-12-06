@@ -17,6 +17,16 @@ public partial class App : Application
     public static string UpdateResumeToken {get;private set;}="";
     protected override void OnStartup(StartupEventArgs e)
     {
+        if(e.Args.FirstOrDefault()=="--release-kill-switch")
+        {
+            try
+            {
+                if(!EngineSession.IsAdmin())System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=true,Verb="runas",Arguments="--release-kill-switch"});
+                else KillSwitch.Release();
+                Shutdown(0);
+            }
+            catch{Shutdown(1);}return;
+        }
         if(e.Args.FirstOrDefault()=="--network-guard"){overlayHost=true;ShutdownMode=ShutdownMode.OnExplicitShutdown;_=GuardAndExit(e.Args);return;}
         if(e.Args.FirstOrDefault() is "--install-https-certificate" or "--remove-https-certificate")
         {

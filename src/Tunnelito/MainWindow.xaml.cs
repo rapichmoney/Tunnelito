@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         InitializeRuleTools();
         InitializeHttpsSettings();
         InitializeOrbit();
+        InitializeKillSwitch();
         initialized=true;RefreshFromBackend();SelectPage(0);
         InitializeConnectionFilters();
         LoadZapretStrategies();

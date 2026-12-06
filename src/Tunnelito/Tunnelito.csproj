@@ -6,13 +6,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>0.38.12</Version>
-    <InformationalVersion>0.38.12-live-rules</InformationalVersion>
+    <Version>0.38.13</Version>
+    <InformationalVersion>0.38.13-kill-switch</InformationalVersion>
     <Product>Tunnelito</Product><Title>Tunnelito</Title><AssemblyTitle>Tunnelito</AssemblyTitle><Company>Tunnelito</Company><Description>Tunnelito — VPN и zapret</Description>
     <ApplicationIcon>Assets\Tunnelito.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="obj\native\TunnelitoFirewall.dll" Link="TunnelitoFirewall.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\HappCrypt4.compatibility.der" LogicalName="Tunnelito.HappCrypt4.compatibility.der" />
     <EmbeddedResource Include="installer\cores.lock.json" LogicalName="Tunnelito.Cores.lock.json" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
@@ -29,4 +30,7 @@
   </ItemGroup>
 
 <ItemGroup><None Update="Assets\Happwn.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><None Update="Assets\HappCrypt4.NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><None Update="Assets\Titanium.Web.Proxy.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><None Update="Assets\YamlDotNet.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /><None Update="Assets\ZXing.Net.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup><ItemGroup><EmbeddedResource Include="Orbit\land.geojson" /><EmbeddedResource Include="Orbit\countries.geojson" /><EmbeddedResource Include="LegacyLayout.xml" /></ItemGroup>
+  <Target Name="BuildKillSwitch" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Native\Build.ps1&quot; -Output &quot;$(MSBuildProjectDirectory)\obj\native\TunnelitoFirewall.dll&quot;" />
+  </Target>
 </Project>

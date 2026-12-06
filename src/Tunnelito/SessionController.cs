@@ -26,6 +26,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     Preferences? activeSettings;
     int inspectionPort;
     public bool Busy => busy;
+    public void SetKillSwitchPreference(bool enabled){if(activeSettings!=null)activeSettings.KillSwitchEnabled=enabled;}
     public bool ProxyRunning => Alive(Proxy);
     public bool ZapretRunning => Alive(Zapret);
     static bool Alive(Process? process) { try { return process != null && !process.HasExited; } catch (InvalidOperationException) { return false; } }
@@ -86,14 +87,14 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     public Task StartZapret() => Transition(ProxyRunning ? ActiveProfile : null, true);
     public Task SwitchProfile(Profile profile) => Transition(profile,ZapretRunning);
     public Task Reconfigure(Profile profile) => ProxyRunning && ActiveProfile?.Id == profile.Id ? Transition(profile, ZapretRunning) : throw new InvalidOperationException("Профиль сейчас не запущен в Tunnelito.");
-    public Task StopProxy() => Transition(null, ZapretRunning);
+    public Task StopProxy() => Transition(null, ZapretRunning,true);
     public Task StopZapret() => Transition(ProxyRunning ? ActiveProfile : null, false);
-    public Task StopAll() => Transition(null, false);
-    async Task Transition(Profile? profile, bool zapret)
+    public Task StopAll() => Transition(null, false,true);
+    async Task Transition(Profile? profile, bool zapret,bool releaseProtection=false)
     {
         if (busy) throw new InvalidOperationException("Дождись завершения переключения режима.");
         var target = RuntimePolicy.Mode(profile != null, zapret);
-        if (Mode == target && ReferenceEquals(profile, ActiveProfile) && ProxyRunning == (profile != null) && ZapretRunning == zapret && Equals(activeSettings?.Connection,store.Settings.Connection)&&activeSettings?.RoutingPreset==store.Settings.RoutingPreset&&activeSettings?.FallbackRoute==store.Settings.FallbackRoute&&activeSettings?.HttpsInspection==store.Settings.HttpsInspection) return;
+        if (Mode == target && ReferenceEquals(profile, ActiveProfile) && ProxyRunning == (profile != null) && ZapretRunning == zapret && Equals(activeSettings?.Connection,store.Settings.Connection)&&activeSettings?.RoutingPreset==store.Settings.RoutingPreset&&activeSettings?.FallbackRoute==store.Settings.FallbackRoute&&activeSettings?.HttpsInspection==store.Settings.HttpsInspection){if(releaseProtection&&store.Settings.KillSwitchEnabled&&IsAdmin()&&Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)KillSwitch.Release();return;}
         var previousProfile = ProxyRunning && ActiveProfile!=null ? SharedRouting.Copy(ActiveProfile) : null; var previousZapret = ZapretRunning;
         var previousSettings = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.Text.Json.JsonSerializer.Serialize(activeSettings ?? store.Settings))!;
         // Validate and write the target before touching live processes.
@@ -102,10 +103,16 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         try
         {
             if(profile!=null)await ValidateCandidate(profile,store.Settings,target);
+            if(profile!=null&&store.Settings.KillSwitchEnabled)
+            {
+                await KillSwitchBootstrap.Prepare(store.Folder,profile);
+                KillSwitch.Arm(Executable(profile));
+            }
             await StopOwned();
             try
             {
                 await StartMode(profile, zapret, store.Settings, target);
+                if(releaseProtection&&profile==null&&store.Settings.KillSwitchEnabled&&IsAdmin()&&Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)KillSwitch.Release();
                 if (profile != null)
                 {
                     store.Settings.LastConnectedProfileId = profile.Id;
@@ -142,6 +149,13 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     }
     void Preflight(Profile? p, bool zapret, Preferences settings, ConnectionMode mode)
     {
+        if(p!=null&&settings.KillSwitchEnabled)
+        {
+            if(Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")!=null)throw new InvalidOperationException("Изолированная тестовая копия не меняет системный kill switch.");
+            if(!IsAdmin())throw new InvalidOperationException("Для kill switch нужны права администратора.");
+            if(p.Core!="sing-box"||(JsonTools.Object(RuntimePolicy.Config(p,settings,mode))["inbounds"] as System.Text.Json.Nodes.JsonArray??[]).Any(i=>JsonTools.Text(i?["type"])=="tun"&&JsonTools.Text(i?["auto_route"])=="true")!=true)
+                throw new InvalidOperationException("Kill switch поддерживает sing-box с TUN. Включи TUN или выключи kill switch в настройках подключения.");
+        }
         var effective = RuntimePolicy.Settings(settings, mode);
         var network=p==null?null:SharedConnection.Effective(p,settings);
         bool rawTun = p != null && SharedRouting.NeedsTun(p,settings) || network is { Managed: false, Core: "sing-box" } && (effective.DiscordSplit || (JsonTools.Object(network.Config)["inbounds"] as System.Text.Json.Nodes.JsonArray)?.Any(n => JsonTools.Text(n?["type"]) == "tun") == true);
@@ -192,6 +206,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         var proxy = JsonTools.LocalProxy(network);
         if (HasLocalInput(network) && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == proxy.Port)) throw new InvalidOperationException($"Локальный порт {proxy.Port} уже занят.");
         var runtime = WriteConfig(p, false, settings, mode);
+        if(settings.KillSwitchEnabled)File.WriteAllText(runtime,KillSwitchBootstrap.Pin(store.Folder,File.ReadAllText(runtime)));
         if(p.Core=="sing-box"&&settings.RoutingPreset=="rules")
         {
             liveRouteSets=LiveRouteSets.Create(File.ReadAllText(runtime),store.Folder,SharedRouting.ForProfile(p,settings),mode==ConnectionMode.Combined);File.WriteAllText(runtime,liveRouteSets.Config);
@@ -255,6 +270,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         ActiveTransport=ConnectionTransport.Describe(network,File.ReadAllText(runtime));
         if(settings.HttpsInspection)ActiveTransport+=" + HTTPS-перехват";
         ActiveRuntimeConfig=File.ReadAllText(runtime);
+        if(settings.KillSwitchEnabled)KillSwitch.Arm(Executable(p,settings),KillSwitch.Tunnel(ActiveRuntimeConfig));
         log($"[{p.Core}] PID {process.Id}"); _ = Observe(process, false);
     }
     async Task StartZapretCore(Preferences settings, ConnectionMode mode, string? strategy = null, IEnumerable<QuickRoute>? routes = null)
@@ -274,6 +290,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
             await process.WaitForExitAsync();
             if ((zapret ? Zapret : Proxy) != process) return;
             log($"{(zapret ? "zapret" : "VPN")} завершился: код {process.ExitCode}.");
+            if(!zapret&&store.Settings.KillSwitchEnabled)log("Kill switch: выход вне VPN заблокирован. Подключись снова или нажми «Выключить VPN», чтобы снять блокировку.");
             if (zapret) { Zapret = null; ActiveZapretArguments = []; } else { Proxy = null; ActiveProfile = null; ActiveTransport=""; ActiveProxy=null; ActiveRuntimeConfig=""; RestoreProxy();HttpsInspector?.Dispose();HttpsInspector=null;udpProcessRoutes?.Dispose();udpProcessRoutes=null; }
             process.Dispose();
             while (busy) await Task.Delay(50);
@@ -296,7 +313,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         try{HttpsInspector?.Dispose();}catch(Exception ex){log("Остановка HTTPS: "+ex.Message);}finally{HttpsInspector=null;}
         try{udpProcessRoutes?.Dispose();}catch(Exception ex){log("Остановка правил UDP: "+ex.Message);}finally{udpProcessRoutes=null;}
         try { if (proxy != null) await Kill(proxy); }
-        finally { if (zapret != null) await Kill(zapret); if(hadProxy)NetworkRecovery.FlushDns(); Mode = ConnectionMode.Off; Changed?.Invoke(); }
+        finally { if (zapret != null) await Kill(zapret); if(hadProxy&&!store.Settings.KillSwitchEnabled)NetworkRecovery.FlushDns(); Mode = ConnectionMode.Off; Changed?.Invoke(); }
     }
     async Task StopAuditZapret()
     {

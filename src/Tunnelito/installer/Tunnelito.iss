@@ -66,6 +66,7 @@ Source: "{#PublishDir}\LegacyRedirect.exe"; DestDir: "{autopf}\RelayDesk"; DestN
 #endif
 
 [Icons]
+Name: "{group}\Снять блокировку Tunnelito"; Filename: "{app}\Tunnelito.exe"; Parameters: "--release-kill-switch"; WorkingDir: "{app}"
 #ifndef TestBuild
 Name: "{commonprograms}\Tunnelito\Tunnelito"; Filename: "{app}\Tunnelito.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Tunnelito"; Filename: "{app}\Tunnelito.exe"; WorkingDir: "{app}"; Check: WantDesktopShortcut
@@ -88,6 +89,7 @@ Filename: "{app}\Tunnelito.exe"; Description: "Запустить Tunnelito"; Fl
 #endif
 
 [UninstallRun]
+Filename: "{app}\Tunnelito.exe"; Parameters: "--release-kill-switch"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTunnelitoKillSwitch"
 Filename: "{app}\Tunnelito.exe"; Parameters: "--remove-https-certificate"; Flags: runhidden; RunOnceId: "RemoveTunnelitoHttpsCertificate"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-Startup.ps1"" -Executable ""{app}\Tunnelito.exe"""; Flags: runhidden; RunOnceId: "RemoveTunnelitoStartup"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-Startup.ps1"" -Executable ""{app}\Tunnelito.exe"""; Flags: runhidden; RunOnceId: "RemoveTunnelitoStartup"

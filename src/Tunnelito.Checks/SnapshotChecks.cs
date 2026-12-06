@@ -56,6 +56,10 @@ static class SnapshotChecks
         check(!snapshot.Passed&&snapshot.Milliseconds==null&&snapshot.PassedSites==5,"Partial site success never qualifies for automatic selection");
         check(snapshot.AverageMilliseconds==140&&snapshot.Summary=="Нестабильно 5:6 · 140 мс","Failed site is excluded from displayed mean without treating failure as zero");
         check(new ConnectionSnapshot().AverageMilliseconds==null&&new ConnectionSnapshot().Summary=="Недоступен 0:6","No successful samples do not invent a delay");
+        var orderedProfiles=new[]{new Profile{Id="missing"},new Profile{Id="slow"},new Profile{Id="fast"},new Profile{Id="negative"}};
+        var delays=new Dictionary<string,long?>{{"slow",432},{"fast",316},{"missing",null},{"negative",-1}};
+        check(ServerLatencyOrder.Sort(orderedProfiles,delays).Select(p=>p.Id).SequenceEqual(new[]{"fast","slow","missing","negative"}),"Latency sorting places the fastest first and missing results last");
+        check(ServerLatencyOrder.Sort(orderedProfiles,delays,true).Select(p=>p.Id).SequenceEqual(new[]{"slow","fast","missing","negative"}),"Descending latency sorting still places missing results last");
         check(ConnectionSnapshots.ValidBody("{\"url\":\"wss://gateway.discord.gg\"}",200,"@discord")&&!ConnectionSnapshots.ValidBody("{\"url\":\"wss://other.example\"}",200,"@discord"),"Discord probe verifies the gateway response rather than any HTTP 200");
         check(ConnectionSnapshots.ValidBody("<html><title>Telegram Web</title><script src='app.js'></script>",200,"@telegram")&&!ConnectionSnapshots.ValidBody("<html>Blocked</html>",200,"@telegram"),"Telegram probe rejects an unrelated success page");
         check(ConnectionSnapshots.ValidBody("{\"servertime\":123,\"servertimestring\":\"test\"}",200,"@steam")&&!ConnectionSnapshots.ValidBody("{\"error\":\"blocked\"}",200,"@steam"),"Steam probe validates server info without credentials");

@@ -37,6 +37,7 @@ public class Preferences
     public bool InterfaceMotion { get; set; } = true;
     public string OrbitBackground {get;set;}="earth";
     public string UiMode {get;set;}="orbit";
+    public bool ServerLatencyDescending {get;set;}
     public int UiDefaultVersion {get;set;}=1;
     public Dictionary<string,string> ServerCountries {get;set;}=new();
     public bool AsciiBackground { get; set; } = true;

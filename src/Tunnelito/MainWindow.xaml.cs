@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         }
         backend.ModernSectionChanged+=SyncModernSection;
         AdvancedSection.ItemsSource=new[]{"Профиль: подключение и TUN","JSON / YAML","Ядра","Маршруты и диагностика","Импорт из приложений","Обновления","Профили и подписки"};
-        var p=backend.ModernStore.Settings;
+        var p=backend.ModernStore.Settings;ProfileSortChoice.SelectedIndex=p.ServerLatencyDescending?1:0;
         state.Motion=p.InterfaceMotion;state.Glass=p.GraphiteGlass;state.CityMotion=p.AsciiBackground;state.QuietMode=p.QuietMode;state.TrayEnabled=p.TrayEnabled;
         state.AutoServer=p.AutoServer;state.AutoStrategy=p.AutoZapret;
         AutoServer.IsChecked=p.AutoServer;AutoStrategy.IsChecked=p.AutoZapret;MotionChoice.IsChecked=state.Motion;GlassChoice.IsChecked=state.Glass;CityMotionChoice.IsChecked=state.CityMotion;
@@ -195,10 +195,14 @@ public partial class MainWindow : Window
         string current=GroupChoice.SelectedItem?.ToString()??"Все группы";GroupChoice.ItemsSource=new[]{"Все группы","Без группы"}.Concat(backend.ModernStore.Settings.SubscriptionGroups.Concat(backend.ModernStore.Profiles.Select(p=>p.SubscriptionGroup)).Where(s=>s.Length>0).Distinct().Order()).ToArray();GroupChoice.SelectedItem=GroupChoice.Items.Contains(current)?current:"Все группы";
     }
     void GroupChanged(object sender,SelectionChangedEventArgs e){if(initialized&&!loadingUi)RefreshProfiles();}
+    void ProfileSortChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!initialized||loadingUi)return;backend.ModernStore.Settings.ServerLatencyDescending=ProfileSortChoice.SelectedIndex==1;backend.ModernStore.Save();RefreshProfiles();if(!legacyUi)RefreshOrbitTree();
+    }
     void RefreshProfiles()
     {
         if(ProfileRows==null)return;LoadConnectionSnapshots();ProfileRows.Children.Clear();string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
-        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds))
+        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))
         {
             var row=new Grid{Margin=new Thickness(0,0,0,12)};row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new(){Width=new GridLength(160)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});
             var text=new StackPanel{Margin=new Thickness(0,0,12,0),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details};text.MouseLeftButtonUp+=(_,_)=>{var report=ConnectionSnapshots.Get(backend.ModernStore,profile);if(report!=null)MessageBox.Show(this,report.Details,"Проверка подключения",MessageBoxButton.OK,MessageBoxImage.Information);};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · "+latencyResults.GetValueOrDefault(profile.Id,"HTTPS не проверен"),FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
@@ -240,7 +244,7 @@ public partial class MainWindow : Window
         {
             var snapshot=ConnectionSnapshots.Get(backend.ModernStore,profile);
             if(snapshot==null)continue;
-            latencyMilliseconds[profile.Id]=snapshot.Milliseconds;
+            latencyMilliseconds[profile.Id]=snapshot.AverageMilliseconds;
             latencyResults[profile.Id]=snapshot.Summary+(snapshot.Fresh?"":" · устарел");
         }
     }

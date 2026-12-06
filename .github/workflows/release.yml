@@ -39,6 +39,8 @@ jobs:
           "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
       - name: Check routing, import and both interfaces
         run: |
+          dotnet run --project Tunnelito.DirectNetworkChecks -c Release
+          if ($LASTEXITCODE) { throw 'Direct interface checks failed' }
           dotnet run --project Tunnelito.Checks -c Release
           if ($LASTEXITCODE) { throw 'Core checks failed' }
           dotnet run --project Tunnelito.FeatureChecks -c Release

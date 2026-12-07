@@ -34,7 +34,7 @@ jobs:
           [xml]$project = Get-Content Tunnelito/Tunnelito.csproj
           $version = [string]$project.Project.PropertyGroup.Version
           if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:RELEASE_TAG -ne ('v'+$version)) { throw 'Tag and project version differ.' }
-          $notes = 'Tunnelito/installer/release-notes-'+$version+'.md'
+          $notes = 'Tunnelito/installer/release-notes-'+$version+'.txt'
           if (!(Test-Path -LiteralPath $notes)) { throw 'Release notes missing.' }
           "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
       - name: Check routing, import and both interfaces
@@ -73,7 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $notes = 'Tunnelito/installer/release-notes-'+$env:RELEASE_VERSION+'.md'
+          $notes = 'Tunnelito/installer/release-notes-'+$env:RELEASE_VERSION+'.txt'
           & ./Tunnelito/installer/Publish-Release.ps1 -Repository $env:GITHUB_REPOSITORY -NotesFile $notes -SkipBuild -Publish
       - name: Hide superseded 0.25.0 build
         if: github.ref == 'refs/tags/v0.25.1'

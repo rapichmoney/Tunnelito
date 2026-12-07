@@ -35,6 +35,20 @@ static class Program
                 window=new MainWindow();window.Show();Pump();Check(!((TextBlock)window.FindName("Notice")).Text.Contains("Профили и настройки хранятся на этом компьютере"),mode+" footer has no default informational caption");var backend=(Workspace)typeof(MainWindow).GetField("backend",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
                 Check(!backend.ModernStore.Settings.KillSwitchEnabled&&window.FindName("KillSwitchToggle") is CheckBox {IsChecked:false},mode+" kill switch control is available and disabled by default");
                 Check(window.FindName("KillSwitchRelease") is Button,mode+" kill switch has an explicit recovery action");
+                if(mode=="orbit")
+                {
+                    Call(window,"ShowOrbitSettings",true);Pump();
+                    var categories=(StackPanel)window.FindName("SettingsCategories");var categoryPage=(StackPanel)window.FindName("SettingsCategoryPage");
+                    Check(categories.Children.Count>=8,"Settings uses task categories instead of an expanded control list");
+                    foreach(var category in categories.Children.OfType<Button>())
+                    {
+                        category.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(15);
+                        Check(categoryPage.Children.Cast<UIElement>().Count(x=>x.Visibility==Visibility.Visible)==1,"A settings category shows exactly one page");
+                        ((Button)window.FindName("SettingsCategoryBack")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    Check(((TextBlock)window.FindName("MaterialLabel")).Visibility==Visibility.Collapsed,"Background caption remains hidden");
+                    Call(window,"ShowOrbitSettings",false);
+                }
                 var slow=new Profile{Name="Slow QA",Core="sing-box",Config=profile.Config};var fast=new Profile{Name="Fast QA",Core="sing-box",Config=profile.Config};
                 backend.ModernStore.Profiles.Add(slow);backend.ModernStore.Profiles.Add(fast);
                 Call(window,"RecordLatency",new ServerLatency(slow.Name,slow.Core,"qa","1076 мс",1076){ProfileId=slow.Id});

@@ -37,5 +37,6 @@ public partial class MainWindow
         RefreshStatus();backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshStatus);
         var border=new Border{Style=(Style)FindResource("Panel"),Child=panel,Margin=new Thickness(0,0,0,16)};
         SettingsPage.Children.Insert(0,border);
+        if(!legacyUi)InitializeMenuLayout();
     }
 }

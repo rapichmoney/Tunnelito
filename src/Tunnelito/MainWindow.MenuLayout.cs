@@ -37,6 +37,7 @@ public partial class MainWindow
             {
                 connectionSeen=true;connection.Content="Открыть параметры VPN, zapret и DNS";
                 connection.Style=(Style)FindResource(typeof(Button));connection.HorizontalContentAlignment=HorizontalAlignment.Left;
+                connection.Padding=new Thickness(14,10,14,10);connection.MinHeight=44;
                 var body=new StackPanel();body.Children.Add(new TextBlock{Text="Общий режим для всех серверов",FontSize=21,Margin=new Thickness(0,0,0,12)});
                 body.Children.Add(new TextBlock{Text="TUN, системный прокси, DNS и стратегия zapret.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,20)});body.Children.Add(connection);
                 sections.Add(("Подключение","VPN, zapret и DNS",body));
@@ -54,13 +55,19 @@ public partial class MainWindow
         sections.Insert(0,("Защита","Kill switch",protection));
         sections.Add(("Оформление","Фон, движение и страна",appearance));
         sections.Add(("Обновления","Версия и восстановление ядер",updates));
-        var categories=new StackPanel();var content=new StackPanel{Margin=new Thickness(0,22,0,0)};
-        var back=new Button{Content="Все настройки",Style=(Style)FindResource("Plain"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};
+        var categories=new StackPanel();var content=new StackPanel();
+        var back=new Button{Content="Назад к настройкам",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),ToolTip="Вернуться к списку настроек"};
+        System.Windows.Automation.AutomationProperties.SetName(back,"Назад к настройкам");
+        var backLayout=new Grid();backLayout.ColumnDefinitions.Add(new(){Width=new GridLength(24)});backLayout.ColumnDefinitions.Add(new());
+        backLayout.Children.Add(new System.Windows.Shapes.Path{Data=Geometry.Parse("M8,1 L1,8 L8,15 M1,8 L16,8"),Stroke=(Brush)FindResource("Ink"),StrokeThickness=1.5,Width=17,Height=17,VerticalAlignment=VerticalAlignment.Center});
+        var backText=new TextBlock{Text="Назад к настройкам",VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(backText,1);backLayout.Children.Add(backText);back.Content=backLayout;
         var pageTitle=new TextBlock{FontSize=24,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,18)};
-        var page=new StackPanel();content.Children.Add(back);content.Children.Add(pageTitle);content.Children.Add(page);
+        var page=new StackPanel();content.Children.Add(page);
+        var pageHeader=new StackPanel{Visibility=Visibility.Collapsed};pageHeader.Children.Add(back);pageHeader.Children.Add(pageTitle);
+        var settingsDock=(DockPanel)OrbitSettingsDrawer.Child;DockPanel.SetDock(pageHeader,Dock.Top);settingsDock.Children.Insert(1,pageHeader);
         RegisterName("SettingsCategories",categories);RegisterName("SettingsCategoryPage",page);RegisterName("SettingsCategoryBack",back);
         content.Visibility=Visibility.Collapsed;
-        back.Click+=(_,_)=>{content.Visibility=Visibility.Collapsed;categories.Visibility=Visibility.Visible;};
+        back.Click+=(_,_)=>{content.Visibility=Visibility.Collapsed;pageHeader.Visibility=Visibility.Collapsed;categories.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};
         foreach(var section in sections)
         {
             section.Body.Visibility=Visibility.Collapsed;page.Children.Add(section.Body);
@@ -70,7 +77,7 @@ public partial class MainWindow
             if(description.Length>0)copy.Children.Add(new TextBlock{Text=description,FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});
             row.Children.Add(copy);var arrow=new TextBlock{Text="›",FontSize=23,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(16,0,0,0)};Grid.SetColumn(arrow,1);row.Children.Add(arrow);
             var button=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,16,12,16),Margin=new Thickness(0,0,0,2)};
-            button.Click+=(_,_)=>{foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;};categories.Children.Add(button);
+            button.Click+=(_,_)=>{foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;pageHeader.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};categories.Children.Add(button);
         }
         SettingsPage.Children.Add(categories);SettingsPage.Children.Add(content);
     }

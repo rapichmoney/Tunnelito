@@ -43,10 +43,39 @@ static class Program
                     Call(window,"ShowOrbitSettings",true);Pump();
                     var categories=(StackPanel)window.FindName("SettingsCategories");var categoryPage=(StackPanel)window.FindName("SettingsCategoryPage");
                     Check(categories.Children.Count>=8,"Settings uses task categories instead of an expanded control list");
+                    var close=(Button)window.FindName("SettingsClose");var back=(Button)window.FindName("SettingsCategoryBack");
+                    Check(close.Width>=44&&close.Height>=44&&close.ToolTip?.ToString()=="Закрыть настройки","Settings close has a labeled 44 pixel target");
+                    Check(back.MinHeight>=44&&back.Content is Grid,"Settings back is a bordered button with an arrow");
+                    int captureIndex=0;
                     foreach(var category in categories.Children.OfType<Button>())
                     {
                         category.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(15);
                         Check(categoryPage.Children.Cast<UIElement>().Count(x=>x.Visibility==Visibility.Visible)==1,"A settings category shows exactly one page");
+                        if(args.Contains("--settings-capture"))
+                        {
+                            foreach(var size in new[]{(1380d,900d),(1000d,680d)})
+                            {
+                                window.Width=size.Item1;window.Height=size.Item2;Pump(80);window.UpdateLayout();
+                                var scroll=(ScrollViewer)window.FindName("SettingsScroll");scroll.ScrollToEnd();Pump(40);
+                                var drawer=(Border)window.FindName("OrbitSettingsDrawer");
+                                Check(back.TransformToAncestor(drawer).Transform(new Point(0,0)).Y<180,"Back remains above scrollable content");
+                                foreach(var input in Tree<CheckBox>(categoryPage).Where(c=>c.IsVisible))
+                                    Check(input.DesiredSize.Width<=input.ActualWidth+1,"Setting toggle fits available width");
+                                void SaveDrawer(string suffix)
+                                {
+                                    string target=Path.Combine(Path.GetTempPath(),"Tunnelito-settings-layout");Directory.CreateDirectory(target);
+                                    var captured=new System.Windows.Media.Imaging.RenderTargetBitmap((int)drawer.ActualWidth,(int)drawer.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                                    var visual=new System.Windows.Media.DrawingVisual();using(var dc=visual.RenderOpen())dc.DrawRectangle(new System.Windows.Media.VisualBrush(drawer){Stretch=System.Windows.Media.Stretch.None},null,new Rect(0,0,drawer.ActualWidth,drawer.ActualHeight));captured.Render(visual);
+                                    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(captured));using var stream=File.Create(Path.Combine(target,$"category-{captureIndex}-{(int)size.Item2}-{suffix}.png"));encoder.Save(stream);
+                                }
+                                SaveDrawer("bottom");
+                                scroll.ScrollToTop();Pump(40);
+                                string path=Path.Combine(Path.GetTempPath(),"Tunnelito-settings-layout");Directory.CreateDirectory(path);
+                                var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)drawer.ActualWidth,(int)drawer.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);var drawing=new System.Windows.Media.DrawingVisual();using(var dc=drawing.RenderOpen())dc.DrawRectangle(new System.Windows.Media.VisualBrush(drawer){Stretch=System.Windows.Media.Stretch.None},null,new Rect(0,0,drawer.ActualWidth,drawer.ActualHeight));image.Render(drawing);
+                                var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));using var file=File.Create(Path.Combine(path,$"category-{captureIndex}-{(int)size.Item2}.png"));png.Save(file);
+                            }
+                            captureIndex++;
+                        }
                         ((Button)window.FindName("SettingsCategoryBack")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
                     Check(((TextBlock)window.FindName("MaterialLabel")).Visibility==Visibility.Collapsed,"Background caption remains hidden");

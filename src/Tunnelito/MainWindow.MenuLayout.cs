@@ -10,12 +10,11 @@ public partial class MainWindow
         // Keep the existing controls and handlers; only their containers change.
         var bottom=(StackPanel)Navigation.Parent;
         var dock=(DockPanel)bottom.Parent;
-        var top=(StackPanel)dock.Children[0];
         bottom.Children.Remove(Navigation);
         foreach(var label in bottom.Children.OfType<TextBlock>().ToArray())bottom.Children.Remove(label);
         foreach(var line in bottom.Children.OfType<Border>().ToArray())bottom.Children.Remove(line);
-        Navigation.Margin=new Thickness(0,0,0,18);
-        top.Children.Insert(0,Navigation);
+        Navigation.Margin=new Thickness(0);
+        bottom.Children.Insert(0,Navigation);
         foreach(var button in Navigation.Children.OfType<Button>())
         {
             button.Height=40;button.Margin=new Thickness(0,2,0,2);
@@ -23,7 +22,7 @@ public partial class MainWindow
             if(button.Tag?.ToString()=="2")button.Content="Маршруты приложений";
             if(button.Tag?.ToString()=="1")button.Content="Подписки и профили";
         }
-        top.Children.Insert(1,new Border{Height=1,Background=new SolidColorBrush(Color.FromRgb(40,40,40)),Margin=new Thickness(8,0,8,18)});
+        bottom.Children.Insert(0,new Border{Height=1,Background=new SolidColorBrush(Color.FromRgb(40,40,40)),Margin=new Thickness(8,12,8,10)});
         OrbitAutoChoice.ToolTip="Выбрать доступный сервер при следующем подключении";
         OrbitAutoChoice.Padding=new Thickness(10,6,10,6);
         foreach(var button in bottom.Children.OfType<Button>())button.Height=36;

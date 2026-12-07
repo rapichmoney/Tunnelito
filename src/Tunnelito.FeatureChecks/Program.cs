@@ -37,6 +37,9 @@ static class Program
                 Check(window.FindName("KillSwitchRelease") is Button,mode+" kill switch has an explicit recovery action");
                 if(mode=="orbit")
                 {
+                    var navigation=(StackPanel)window.FindName("Navigation");
+                    var navigationBlock=(StackPanel)navigation.Parent;
+                    Check(DockPanel.GetDock(navigationBlock)==Dock.Bottom&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="О программе"),"All sidebar navigation and settings share one bottom block");
                     Call(window,"ShowOrbitSettings",true);Pump();
                     var categories=(StackPanel)window.FindName("SettingsCategories");var categoryPage=(StackPanel)window.FindName("SettingsCategoryPage");
                     Check(categories.Children.Count>=8,"Settings uses task categories instead of an expanded control list");

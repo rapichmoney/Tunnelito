@@ -231,20 +231,21 @@ public sealed class OrbitScene:FrameworkElement
                 byte shade=(byte)random.Next(45,205);var brush=new SolidColorBrush(Color.FromRgb(shade,shade,shade));brush.Freeze();
                 drawing.DrawEllipse(brush,null,new Point(x,y),r,r);
             }
-            var texture=new RenderTargetBitmap((int)Math.Ceiling(width),(int)Math.Ceiling(height),96,96,PixelFormats.Pbgra32);texture.Render(tile);texture.Freeze();
+            double scale=Math.Min(1,Math.Min(1280.0/width,800.0/height));
+            var texture=new RenderTargetBitmap((int)Math.Ceiling(width*scale),(int)Math.Ceiling(height*scale),96*scale,96*scale,PixelFormats.Pbgra32);texture.Render(tile);texture.Freeze();
             using var dc=stars[layer].Visual.RenderOpen();for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)dc.DrawImage(texture,new Rect(dx*width,dy*height,width,height));
         }
     }
     void BuildGlobe()
     {
-        const int tw=3072,th=1536;
+        const int tw=2048,th=1024;
         var image=new DrawingVisual();using(var dc=image.RenderOpen())
         {
             dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(5,5,5)),null,new Rect(0,0,tw,th));
             var land=new SolidColorBrush(Color.FromRgb(237,237,237));var ocean=new SolidColorBrush(Color.FromRgb(43,43,43));
             foreach(var dot in dots)
             {
-                double lat=Math.Asin(dot.Y),lon=Math.Atan2(dot.X,dot.Z),r=dot.Land?2.35:1.25;
+                double lat=Math.Asin(dot.Y),lon=Math.Atan2(dot.X,dot.Z),r=(dot.Land?2.35:1.25)*tw/3072.0;
                 var point=new Point((lon+Math.PI)/Math.Tau*tw,(Math.PI/2-lat)/Math.PI*th);
                 dc.DrawEllipse(dot.Land?land:ocean,null,point,r/Math.Max(.08,Math.Cos(lat)),r);
             }

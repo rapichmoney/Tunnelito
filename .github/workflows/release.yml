@@ -41,8 +41,16 @@ jobs:
         run: |
           dotnet run --project Tunnelito.DirectNetworkChecks -c Release
           if ($LASTEXITCODE) { throw 'Direct interface checks failed' }
+          dotnet run --project Tunnelito.Checks -c Release -- --edition Public
+          if ($LASTEXITCODE) { throw "Public policy checks failed" }
+          dotnet run --project Tunnelito.Checks -c Release -- --offline-recovery
+          if ($LASTEXITCODE) { throw "Recovery checks failed" }
+          dotnet run --project Tunnelito.MigrationChecks -c Release
+          if ($LASTEXITCODE) { throw "Profile migration checks failed" }
           dotnet run --project Tunnelito.Checks -c Release
           if ($LASTEXITCODE) { throw 'Core checks failed' }
+          dotnet run --project Tunnelito.OrbitChecks -c Release -- --borders
+          if ($LASTEXITCODE) { throw "Country border checks failed" }
           dotnet run --project Tunnelito.FeatureChecks -c Release
           if ($LASTEXITCODE) { throw 'Interface checks failed' }
           dotnet run --project Tunnelito.HttpsChecks -c Release -- --tls

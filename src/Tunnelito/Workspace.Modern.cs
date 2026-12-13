@@ -107,6 +107,7 @@ public partial class Workspace
     public event Action? ConnectionSnapshotsChanged;
     public Store ModernStore=>store;
     public EngineSession ModernSession=>session;
+    public bool CanFailOver => !ModernBusy && !HasChanges();
     public Profile? ModernProfile=>selected;
     public bool ModernBusy=>session.Busy||automationBusy||installingUpdate||closing;
     public bool ModernConnectionsVisible {get;set;}

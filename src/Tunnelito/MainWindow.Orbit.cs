@@ -12,11 +12,41 @@ public partial class MainWindow
     readonly Dictionary<FrameworkElement,int> orbitTransitions=[];
     string orbitComponent="vpn",orbitTreeKey="",orbitDisplayId="";
     bool orbitRequestBusy;
+    bool welcomeMenuOpen;
+
+    static bool IsOrbitServer(Profile p) => p.Core != "zapret" && !Workspace.IsStarter(p);
+
+    void ToggleWelcomeMenu(object sender, RoutedEventArgs e)
+    {
+        welcomeMenuOpen = !welcomeMenuOpen;
+        UpdateWelcomeSidebar();
+    }
+
+    void WelcomeHome(object sender, RoutedEventArgs e)
+    {
+        welcomeMenuOpen = false;
+        orbitComponent = "vpn";
+        SelectPage(0);
+        RefreshOrbit();
+        WelcomePaste.Focus();
+    }
+
+    void UpdateWelcomeSidebar()
+    {
+        bool onWelcome = OrbitWelcome.Visibility == Visibility.Visible && OrbitHome.Visibility == Visibility.Visible;
+        bool visible = !onWelcome || welcomeMenuOpen;
+        OrbitSidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        OrbitAddFirst.Visibility = onWelcome ? Visibility.Collapsed : Visibility.Visible;
+        WelcomeMenu.Visibility = onWelcome ? Visibility.Visible : Visibility.Collapsed;
+        WelcomeMenuLabel.Text = welcomeMenuOpen ? "Скрыть меню" : "Меню";
+        System.Windows.Automation.AutomationProperties.SetName(WelcomeMenu, WelcomeMenuLabel.Text);
+    }
     bool OrbitMotion=>initialized&&App.Motion;
     void InitializeOrbit()
     {
         InitializeInterfaceChoice();if(legacyUi)return;
         OrbitSettingsDrawer.Visibility=Visibility.Collapsed;
+        OrbitHome.IsVisibleChanged += (_, _) => UpdateWelcomeSidebar();
         SetOrbitBackground(backend.ModernStore.Settings.OrbitBackground,false);
     }
     static string OrbitGroup(Profile p)=>p.SubscriptionGroup.Length>0?p.SubscriptionGroup:p.SubscriptionId.Length>0?"Подписка":"Мои конфигурации";
@@ -30,20 +60,36 @@ public partial class MainWindow
     {
         if(legacyUi)return;
         var store=backend.ModernStore;var session=backend.ModernSession;bool running=session.ProxyRunning,busy=backend.ModernBusy||orbitRequestBusy;
+        bool hasServers = store.Profiles.Any(IsOrbitServer);
+        bool welcome = !running && orbitComponent == "vpn" && !hasServers;
+        if (hasServers) welcomeMenuOpen = false;
+        OrbitEmptyLibrary.Visibility = hasServers ? Visibility.Collapsed : Visibility.Visible;
+        OrbitServerTools.Visibility = hasServers ? Visibility.Visible : Visibility.Collapsed;
+        OrbitServerTree.Visibility = OrbitServerTools.Visibility;
+        OrbitProfileFilters.Visibility = OrbitServerTools.Visibility;
+        OrbitShareProfile.Visibility = OrbitServerTools.Visibility;
+        OrbitNoProfiles.Visibility = OrbitEmptyLibrary.Visibility;
+
+        OrbitWelcome.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWelcomeSidebar();
+        OrbitWelcome.IsEnabled = !busy;
+        OrbitConnectionControls.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        OrbitPresetChoice.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
         var profile=running?session.ActiveProfile:backend.ModernProfile;
-        string treeKey=string.Join('|',store.Profiles.Select(p=>p.Id+":"+p.Name+":"+p.SubscriptionGroup+":"+p.Core));
+        if (!running && profile != null && !IsOrbitServer(profile)) profile = null;
+        string treeKey=string.Join('|',store.Profiles.Where(IsOrbitServer).Select(p=>p.Id+":"+p.Name+":"+p.SubscriptionGroup+":"+p.Core));
         if(treeKey!=orbitTreeKey){orbitTreeKey=treeKey;RefreshOrbitTree();}
-        OrbitSelectedName.Text=orbitComponent=="zapret"?"zapret":!running&&store.Settings.AutoServer?"Автовыбор сервера":profile?.Name??"Добавь сервер или подписку";
+        OrbitSelectedName.Text=orbitComponent=="zapret"?"zapret":!running&&store.Settings.AutoServer?"Автовыбор сервера":profile?.Name??(hasServers?"Выбери сервер":"Добавь сервер или подписку");
         string transport=session.ActiveTransport;
         string mode=!running?"off":transport.StartsWith("TUN",StringComparison.Ordinal)?"tun":"proxy";
         bool active=orbitComponent=="vpn"?running:session.ZapretRunning;
-        OrbitIndicator.Fill=new SolidColorBrush(active?Color.FromRgb(117,199,147):Color.FromRgb(119,119,119));
-        OrbitModeStatus.Foreground=new SolidColorBrush(active?Color.FromRgb(117,199,147):Color.FromRgb(144,144,144));
-        OrbitModeStatus.Text=busy?"Выполняется операция…":!active?"Выключен":orbitComponent=="zapret"?"winws запущен":mode=="tun"?"Запущен · TUN":transport.StartsWith("Локальный",StringComparison.Ordinal)?"Локальный прокси запущен":"Запущен · Прокси";
+        bool unavailable = active && orbitComponent != "zapret" && health.Unavailable && observedCore == session.Proxy;
+        OrbitIndicator.Fill=OrbitModeStatus.Foreground=new SolidColorBrush(unavailable ? Color.FromRgb(230,185,113) : active?Color.FromRgb(117,199,147):Color.FromRgb(144,144,144));
+        OrbitModeStatus.Text=busy?"Выполняется операция…":!active?"Выключен":unavailable?(health.WaitingForNetwork?"Ожидание сети":"Нет ответа по HTTPS"):orbitComponent=="zapret"?"winws запущен":mode=="tun"?"Запущен · TUN":transport.StartsWith("Локальный",StringComparison.Ordinal)?"Локальный прокси запущен":"Запущен · Прокси";
         OrbitSelectedCard.ToolTip=orbitComponent=="vpn"?(profile?.Name??"")+"\n"+transport:"Обход DPI без смены IP\n"+originMessage;
         var place=orbitComponent=="vpn"?OrbitPlace(profile):originLocation?.Place;OrbitSelectedFlag.Code=place?.Code??"";
         OrbitServerGroup.Text=orbitComponent=="vpn"?(profile==null?"":OrbitGroup(profile)):store.Settings.ZapretDiscordOnly?"Discord и правила zapret":"Все подходящие подключения";
-        OrbitScene.Focus(place,orbitComponent=="zapret");OrbitScene.Connected=active&&!session.Busy;
+        OrbitScene.Focus(place,orbitComponent=="zapret");OrbitScene.Connected=active&&!unavailable&&!session.Busy;
         OrbitLocationHeading.Text=orbitComponent=="vpn"?"Расположение сервера":"Исходное подключение";
         OrbitLocationAction.Content=orbitComponent=="vpn"?"Выбрать страну…":"Обновить положение";
         OrbitLocationDescription.Text=orbitComponent=="vpn"?place?.Country??"Страна не определена. Можно выбрать её вручную.":place?.Country??originMessage;
@@ -67,12 +113,13 @@ public partial class MainWindow
         }
         orbitDisplayId=profile?.Id??"";
     }
+    void WelcomeFile(object sender, RoutedEventArgs e) => backend.ImportFromDisk();
     void OrbitSearchChanged(object sender,TextChangedEventArgs e){if(initialized&&!legacyUi)RefreshOrbitTree();}
     void RefreshOrbitTree()
     {
         LoadConnectionSnapshots();
         if(legacyUi)return;OrbitServerTree.Children.Clear();orbitRows.Clear();string query=OrbitServerSearch.Text.Trim();
-        foreach(var group in backend.ModernStore.Profiles.Where(p=>p.Core!="zapret"&&(query.Length==0||p.Name.Contains(query,StringComparison.CurrentCultureIgnoreCase)||OrbitGroup(p).Contains(query,StringComparison.CurrentCultureIgnoreCase))).GroupBy(OrbitGroup).OrderBy(g=>g.Key=="Мои конфигурации"?1:0))
+        foreach(var group in backend.ModernStore.Profiles.Where(p=>IsOrbitServer(p)&&(query.Length==0||p.Name.Contains(query,StringComparison.CurrentCultureIgnoreCase)||OrbitGroup(p).Contains(query,StringComparison.CurrentCultureIgnoreCase))).GroupBy(OrbitGroup).OrderBy(g=>g.Key=="Мои конфигурации"?1:0))
         {
             var box=new StackPanel{Margin=new Thickness(0,0,0,8)};OrbitServerTree.Children.Add(box);
             var body=new StackPanel{ClipToBounds=true};bool open=!orbitCollapsed.Contains(group.Key)||query.Length>0;body.Visibility=open?Visibility.Visible:Visibility.Collapsed;
@@ -98,20 +145,42 @@ public partial class MainWindow
     async Task OrbitSelectServer(Profile profile)
     {
         try{if(backend.ModernBusy||orbitRequestBusy)return;backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);if(!backend.ModernSelect(profile))return;if(backend.ModernSession.ProxyRunning){orbitRequestBusy=true;RefreshOrbit();await backend.ModernVerifyServer(profile);await backend.ModernSession.SwitchProfile(profile);}SelectPage(0);}
-        catch(Exception ex){Toast(ex.Message);}finally{orbitRequestBusy=false;RefreshFromBackend();}
+        catch(Exception ex)
+        {
+            ServerNotice(BuildEdition.Developer ? ex.Message : ex switch
+            {
+                TimeoutException => "Сервер не ответил вовремя. Повтори попытку или выбери другой сервер.",
+                System.Net.Sockets.SocketException => "Не удалось подключиться. Проверь сеть и адрес сервера.",
+                UnauthorizedAccessException => "Windows запретила доступ. Проверь права на файлы Tunnelito.",
+                System.IO.FileNotFoundException => "Файл подключения не найден. Проверь профиль и установку ядра.",
+                _ => ex.Message
+            });
+        }
+        finally{orbitRequestBusy=false;RefreshFromBackend();}
     }
     async void OrbitVpnModeClick(object sender,RoutedEventArgs e)
     {
         if(orbitRequestBusy||backend.ModernBusy)return;orbitRequestBusy=true;RefreshOrbit();
         try{await backend.ModernSetVpnMode(((Button)sender).Tag.ToString()!);}
-        catch(Exception ex){Toast(ex.Message);}finally{orbitRequestBusy=false;RefreshFromBackend();}
+        catch(Exception ex)
+        {
+            ServerNotice(BuildEdition.Developer ? ex.Message : ex switch
+            {
+                TimeoutException => "Сервер не ответил вовремя. Повтори попытку или выбери другой сервер.",
+                System.Net.Sockets.SocketException => "Не удалось подключиться. Проверь сеть и адрес сервера.",
+                UnauthorizedAccessException => "Windows запретила доступ. Проверь права на файлы Tunnelito.",
+                System.IO.FileNotFoundException => "Файл подключения не найден. Проверь профиль и установку ядра.",
+                _ => ex.Message
+            });
+        }
+        finally{orbitRequestBusy=false;RefreshFromBackend();}
     }
     async void OrbitComponentClick(object sender,RoutedEventArgs e){orbitComponent=((Button)sender).Tag.ToString()!;RefreshOrbit();if(orbitComponent=="zapret")await RefreshOrigin();}
     void OrbitAutoClick(object sender,RoutedEventArgs e){try{backend.ModernAuto(!backend.ModernStore.Settings.AutoServer,backend.ModernStore.Settings.AutoZapret);RefreshFromBackend();}catch(Exception ex){Toast(ex.Message);}}
     void OrbitRevealServer(object sender,RoutedEventArgs e)
     {
         if(orbitComponent=="zapret"){_=RefreshOrigin(true);return;}
-        var profile=backend.ModernSession.ActiveProfile??backend.ModernProfile;if(profile==null){ImportProfiles((Button)sender,e);return;}
+        var profile=backend.ModernSession.ActiveProfile??backend.ModernProfile;if(profile==null||!IsOrbitServer(profile)){SelectPage(1);return;}
         orbitCollapsed.Remove(OrbitGroup(profile));OrbitServerSearch.Clear();RefreshOrbitTree();orbitRows.GetValueOrDefault(profile.Id)?.BringIntoView();
     }
     void OrbitPasteSubscription(object sender,RoutedEventArgs e)=>PasteFromClipboard(sender,e);
@@ -134,7 +203,7 @@ public partial class MainWindow
         backend.ModernStore.Settings.OrbitBackground=value;OrbitScene.Scene=value is "earth" or "space"?value:"none";OrbitLayer(CityBackdrop,value=="ascii");CityMotionChoice.Visibility=value=="ascii"?Visibility.Visible:Visibility.Collapsed;
         MaterialLabel.Text=value switch{"earth"=>"Земля","space"=>"Космос","ascii"=>"ASCII-акулы",_=>"Чёрный фон"};if(save)Save();UpdateOrbitPlayback();
     }
-    void UpdateOrbitPlayback(){if(legacyUi)return;bool home=!quiet&&OrbitHome.Visibility==Visibility.Visible;bool animate=App.Motion&&home;OrbitScene.IsHitTestVisible=home;OrbitScene.AnimationEnabled=animate;CityBackdrop.AnimationEnabled=animate&&backend.ModernStore.Settings.AsciiBackground;}
+    void UpdateOrbitPlayback(){if(legacyUi)return;bool home=IsVisible&&WindowState!=WindowState.Minimized&&!quiet&&OrbitHome.Visibility==Visibility.Visible;bool animate=App.Motion&&home;OrbitScene.IsHitTestVisible=home;OrbitScene.AnimationEnabled=animate;CityBackdrop.AnimationEnabled=animate&&backend.ModernStore.Settings.AsciiBackground;}
     void OrbitConnectionLayout(object sender,SizeChangedEventArgs e){OrbitScene.ControlInset=Math.Max(240,e.NewSize.Height+54);OrbitScene.InvalidateVisual();}
     void OrbitModeTrackChanged(object sender,SizeChangedEventArgs e)=>PositionOrbitMode(!vpn?"off":backend.ModernSession.ActiveTransport.StartsWith("TUN",StringComparison.Ordinal)?"tun":"proxy");
     void PositionOrbitMode(string mode)

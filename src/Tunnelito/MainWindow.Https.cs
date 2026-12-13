@@ -8,6 +8,30 @@ public partial class MainWindow
     TextBox? httpsEvents;
     void InitializeHttpsSettings()
     {
+        if (!BuildEdition.Developer)
+        {
+            var folder = backend.ModernStore.Folder;
+            try { if (!HttpsCertificate.Trusted(folder)) return; }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Проверка сертификата: " + ex.Message); return; }
+            var legacy = new StackPanel { Tag="LegacyCertificate" };
+            var note = new TextBlock { Text="В Windows остался доверенный сертификат Tunnelito. Эта версия работает без перехвата HTTPS. Удаление доверия также затронет Dev.", TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,12) };
+            var removeTrust = new Button { Content="Убрать доверие к сертификату Tunnelito" };
+            removeTrust.Click += (_,_) =>
+            {
+                try
+                {
+                    HttpsCertificate.Remove(folder);
+                    if (HttpsCertificate.Trusted(folder)) throw new InvalidOperationException("Сертификат остался в хранилище Windows.");
+                    note.Text="Windows больше не доверяет этому сертификату.";
+                    removeTrust.Visibility=Visibility.Collapsed;
+                }
+                catch (Exception ex) { note.Text=ex.Message; }
+            };
+            legacy.Children.Add(note);
+            legacy.Children.Add(removeTrust);
+            SettingsPage.Children.Add(legacy);
+            return;
+        }
         var panel=new StackPanel{Margin=new Thickness(0,20,0,12)};
         panel.Children.Add(new TextBlock{Text="Зависимые запросы HTTPS",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)});
         panel.Children.Add(new TextBlock{Text="Tunnelito расшифровывает HTTPS через локальный прокси. Если связанный GET/HEAD получил 403, Tunnelito повторяет его через VPN. Для небольших GET-файлов также проверяется полная загрузка: при обрыве или ожидании дольше 8 секунд выполняется один повтор. Успешный домен направляется через VPN на 30 минут для связанных запросов. Проверка загрузки: до 4 МиБ, включая сжатые ответы и chunked. Большие файлы и потоки передаются без проверки догрузки. Нужен Referer или Origin; полная цепочка инициаторов недоступна.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,10)});

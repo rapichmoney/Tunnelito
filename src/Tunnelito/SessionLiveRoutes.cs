@@ -9,7 +9,7 @@ public sealed partial class EngineSession
     public async Task<int?> ApplyLiveRoutes(Profile profile)
     {
         if(busy||!ProxyRunning||ActiveProfile?.Id!=profile.Id||liveRouteSets==null||activeSettings==null)return null;
-        if(profile.Config!=ActiveProfile.Config||store.Settings.FallbackRoute!=activeSettings.FallbackRoute||store.Settings.RoutingPreset!=activeSettings.RoutingPreset||store.Settings.HttpsInspection!=activeSettings.HttpsInspection)return null;
+        if(profile.Config!=ActiveProfile.Config||store.Settings.FallbackRoute!=activeSettings.FallbackRoute||store.Settings.RoutingPreset!=activeSettings.RoutingPreset||store.Settings.UseHttpsInspection!=activeSettings.UseHttpsInspection)return null;
         var old=SharedRouting.ForProfile(ActiveProfile,activeSettings);var next=SharedRouting.ForProfile(profile,store.Settings);
         if(!old.Where(r=>r.Zapret).SequenceEqual(next.Where(r=>r.Zapret)))return null;
         if(next.Any(r=>r.Kind is "process_name" or "process_path")&&!(JsonTools.Object(ActiveRuntimeConfig)["inbounds"] as JsonArray??[]).Any(i=>JsonTools.Text(i?["type"])=="tun"&&JsonTools.Text(i?["auto_route"])=="true"))return null;

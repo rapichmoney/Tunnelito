@@ -4,6 +4,31 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Tunnelito;
 
+if (args is ["--edition", var edition])
+{
+    bool developer = edition == "Dev";
+    if (edition is not ("Dev" or "Public") || BuildEdition.Developer != developer)
+        throw new Exception("Unexpected build edition");
+    var old = System.Text.Json.JsonSerializer.Deserialize<Preferences>("{\"HttpsInspection\":true}")!;
+    if (old.UseHttpsInspection != developer || new Preferences().UseHttpsInspection)
+        throw new Exception("Unexpected inspection policy");
+    var savedPolicy = System.Text.Json.JsonSerializer.Serialize(old);
+    if (!System.Text.Json.JsonSerializer.Deserialize<Preferences>(savedPolicy)!.HttpsInspection || savedPolicy.Contains("UseHttpsInspection"))
+        throw new Exception("Stored user preference lost or derived state persisted");
+    Console.WriteLine($"PASS {edition} default, migration, effective policy and round trip");
+    return;
+}
+if (args is ["--offline-recovery"])
+{
+    static void AssertRecovery(bool ok, string description)
+    {
+        if (!ok) throw new InvalidOperationException(description);
+        Console.WriteLine("PASS " + description);
+    }
+    KillSwitchStopChecks.Run(AssertRecovery);
+    JournalRotationChecks.Run(AssertRecovery);
+    return;
+}
 if(args.Length==2&&args[0]=="--live-routes") { await LiveRouteChecks.Run(args[1]);return; }
 if(args.Length==2&&args[0]=="--live-rule-profile-check") { await LiveRouteChecks.CheckSavedProfile(args[1]);return; }
 
@@ -742,7 +767,7 @@ foreach(var telemetryCore in new[] { "Xray","mihomo" })
     var localTarget=new TcpListener(IPAddress.Loopback,0); localTarget.Start(); var targetPort=((IPEndPoint)localTarget.LocalEndpoint).Port;
     using var telemetryTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
     var requestArrived=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var releaseTarget=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    var targetTask=Task.Run(async ()=> { using var client=await localTarget.AcceptTcpClientAsync(telemetryTimeout.Token); using var stream=client.GetStream(); var buffer=new byte[4096]; await stream.ReadAsync(buffer,telemetryTimeout.Token); requestArrived.TrySetResult(); await releaseTarget.Task.WaitAsync(telemetryTimeout.Token); await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"),telemetryTimeout.Token); });
+    var targetTask=Task.Run(async ()=> { using var client=await localTarget.AcceptTcpClientAsync(telemetryTimeout.Token); using var stream=client.GetStream(); var buffer=new byte[4096]; if(await stream.ReadAsync(buffer,telemetryTimeout.Token)==0)throw new EndOfStreamException(); requestArrived.TrySetResult(); await releaseTarget.Task.WaitAsync(telemetryTimeout.Token); await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"),telemetryTimeout.Token); });
     var telemetryProfile=new Profile { Core=telemetryCore,ProxyUri="http://127.0.0.1:"+proxyPort,Config=telemetryCore=="Xray" ? "{\"log\":{\"loglevel\":\"warning\"},\"inbounds\":[{\"listen\":\"127.0.0.1\",\"port\":"+proxyPort+",\"protocol\":\"http\",\"tag\":\"test-in\",\"settings\":{}}],\"outbounds\":[{\"protocol\":\"freedom\",\"tag\":\"test-direct\"}]}" : "mixed-port: "+proxyPort+"\nmode: rule\nlog-level: warning\nproxies: []\nrules: [\"MATCH,DIRECT\"]\n" };
     var telemetryLogs=new System.Collections.Concurrent.ConcurrentQueue<string>(); var telemetryEngine=new EngineSession(telemetryStore,s=>telemetryLogs.Enqueue(s));
     if (telemetryCore == "Xray") telemetryProfile.QuickRoutes = [new QuickRoute("ip_cidr","127.0.0.1/32","@direct",true), new QuickRoute("domain","example.org","@direct",true)];
@@ -796,6 +821,8 @@ var migration=Path.Combine(temp,"ui-migration");Directory.CreateDirectory(migrat
 await SnapshotChecks.Run(Check);
 await SelectedConnectionChecks.Run(Check);
 KillSwitchConfigChecks.Run(Check);
+KillSwitchStopChecks.Run(Check);
+JournalRotationChecks.Run(Check);
 Console.WriteLine($"COMPLETE: {count} checks passed.");
 
 sealed class ReleaseHttpHandler(Func<System.Net.Http.HttpRequestMessage,System.Net.Http.HttpResponseMessage> respond) : System.Net.Http.HttpMessageHandler

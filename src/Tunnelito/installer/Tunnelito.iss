@@ -1,4 +1,4 @@
-#ifndef AppVersion
+﻿#ifndef AppVersion
  #define AppVersion "0.32.0"
 #endif
 #ifndef PublishDir
@@ -83,20 +83,20 @@ Type: files; Name: "{autodesktop}\RelayDesk.lnk"
 
 [Run]
 #ifndef TestBuild
-Filename: "{app}\Tunnelito.exe"; Parameters: "--install-https-certificate"; Flags: runhidden waituntilterminated runasoriginaluser
 Filename: "{app}\Tunnelito.exe"; Parameters: "--resume-update {code:GetResumeToken}"; Flags: nowait; Check: ShouldResume; AfterInstall: MarkResumed
 Filename: "{app}\Tunnelito.exe"; Description: "Запустить Tunnelito"; Flags: nowait postinstall skipifsilent runasoriginaluser; Check: NormalLaunch
 #endif
 
+#ifndef TestBuild
 [UninstallRun]
 Filename: "{app}\Tunnelito.exe"; Parameters: "--release-kill-switch"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTunnelitoKillSwitch"
 Filename: "{app}\Tunnelito.exe"; Parameters: "--remove-https-certificate"; Flags: runhidden; RunOnceId: "RemoveTunnelitoHttpsCertificate"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-Startup.ps1"" -Executable ""{app}\Tunnelito.exe"""; Flags: runhidden; RunOnceId: "RemoveTunnelitoStartup"
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Remove-Startup.ps1"" -Executable ""{app}\Tunnelito.exe"""; Flags: runhidden; RunOnceId: "RemoveTunnelitoStartup"
+#endif
 
 [Messages]
-russian.WelcomeLabel2=Установщик разместит Tunnelito и четыре ядра в Program Files.%n%nДля функции HTTPS будет добавлен локальный сертификат доверия текущего пользователя Windows. Перехват выключен до включения в настройках. Сертификат можно удалить из Tunnelito.%n%nПрофили и правила сохраняются.
-english.WelcomeLabel2=Setup installs Tunnelito and four network cores.%n%nA local HTTPS certificate will be added to the current Windows user's trust store. HTTPS inspection stays off until enabled in Settings. You can remove certificate trust from Tunnelito.%n%nExisting profiles and rules are preserved.
+russian.WelcomeLabel2=Установщик добавит Tunnelito и четыре сетевых ядра. При обновлении профили и правила сохранятся.
+english.WelcomeLabel2=Setup installs Tunnelito and four network cores. Existing profiles and rules are preserved.
 
 [Code]
 var
@@ -147,7 +147,7 @@ begin
   HadLegacyInstall := FileExists(ExpandConstant('{autopf}\RelayDesk\Tunnelito.exe'));
   if CompareText(ExtractFileName(RemoveBackslash(WizardDirValue)), 'RelayDesk') = 0 then
     WizardForm.DirEdit.Text := ExpandConstant('{autopf}\Tunnelito');
-  HadDesktopShortcut := FileExists(ExpandConstant('{autodesktop}\Tunnelito.lnk')) or FileExists(ExpandConstant('{autodesktop}\Tunnelito.lnk'));
+  HadDesktopShortcut := FileExists(ExpandConstant('{autodesktop}\Tunnelito.lnk')) or FileExists(ExpandConstant('{autodesktop}\RelayDesk.lnk'));
 #ifdef TestBuild
 #ifndef HandoffTestBuild
   Prepared := True;

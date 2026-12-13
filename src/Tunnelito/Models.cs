@@ -32,6 +32,8 @@ public class Preferences
 {
     public int BrandingVersion {get;set;}
     public bool HttpsInspection {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UseHttpsInspection => BuildEdition.Developer && HttpsInspection;
     public bool KillSwitchEnabled {get;set;}
     public List<string> HttpsExcludedDomains {get;set;}=[];
     public OriginLocation? OriginLocation {get;set;}
@@ -80,6 +82,7 @@ public class Preferences
     public string ZapretArgs { get; set; } = "";
     public bool WithZapret { get; set; }
     public string TestUrl { get; set; } = "https://www.gstatic.com/generate_204";
+    public string BackupProfileId { get; set; } = string.Empty;
     public bool AutoServer { get; set; }
     public bool DiscordSplit { get; set; }
     public bool ZapretDiscordOnly { get; set; } = true;

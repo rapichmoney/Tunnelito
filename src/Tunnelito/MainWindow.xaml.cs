@@ -39,12 +39,19 @@ public partial class MainWindow : Window
     [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int a,ref int v,int size);
     public MainWindow()
     {
-        App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();Title="Tunnelito "+AppUpdates.CurrentVersion;
+        App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();Title=BuildEdition.DisplayName+" "+AppUpdates.CurrentVersion;
         BuildVersion.Text=Title;
         Width=Math.Min(legacyUi?1320:1380,SystemParameters.WorkArea.Width-32);Height=Math.Min(legacyUi?920:900,SystemParameters.WorkArea.Height-32);
         MinWidth=Math.Min(legacyUi?1040:1000,Width);MinHeight=Math.Min(legacyUi?740:680,Height);
         backend=new Workspace();backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
         backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshFromBackend);
+        backend.ModernSession.UnexpectedVpnExit += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (leaving || backend.ModernSession.ProxyRunning) return;
+            ServerNotice(backend.ModernKillSwitchBlocked
+                ? "Ядро VPN остановилось. Интернет заблокирован. Подключись снова или выключи VPN, чтобы снять блокировку."
+                : "Ядро VPN остановилось. Подключись снова.");
+        });
         backend.ConnectionSnapshotsChanged+=()=>Dispatcher.BeginInvoke(()=>{RefreshProfiles();if(!legacyUi)RefreshOrbitTree();});
         backend.RoutesAutomaticallyApplied+=(applied,message)=>{if(applied&&backend.ModernSession.ActiveProfile is {} active)pendingRules.Remove(active.Id);Toast(message);RefreshRoutes();};
         backend.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml")});
@@ -57,7 +64,8 @@ public partial class MainWindow : Window
             foreach(var pair in new[]{("Page","#0C0C0C"),("Surface","#171717"),("Ink","#EEEEEE"),("Muted","#929292"),("Line","#353535"),("Accent","#DDDDDD"),("Selected","#303030"),("Action","#444444")})backend.Resources[pair.Item1]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Item2));
         }
         backend.ModernSectionChanged+=SyncModernSection;
-        AdvancedSection.ItemsSource=new[]{"Профиль: подключение и TUN","JSON / YAML","Ядра","Маршруты и диагностика","Импорт из приложений","Обновления","Профили и подписки"};
+        if(!BuildEdition.Developer) AdvancedAutomationButton.Visibility=Visibility.Collapsed;
+        AdvancedSection.ItemsSource=BuildEdition.Developer ? new[]{"Профиль: подключение и TUN","JSON / YAML","Ядра","Маршруты и диагностика","Импорт из приложений","Обновления","Профили и подписки"} : new[]{"Подключение и DNS","Обновления"};
         var p=backend.ModernStore.Settings;ProfileSortChoice.SelectedIndex=p.ServerLatencyDescending?1:0;
         state.Motion=p.InterfaceMotion;state.Glass=p.GraphiteGlass;state.CityMotion=p.AsciiBackground;state.QuietMode=p.QuietMode;state.TrayEnabled=p.TrayEnabled;
         state.AutoServer=p.AutoServer;state.AutoStrategy=p.AutoZapret;
@@ -77,7 +85,25 @@ public partial class MainWindow : Window
         InitializeConnectionFilters();
         LoadZapretStrategies();
         LoadSharedConnection();
-        refresh.Tick+=(_,_)=>RefreshFromBackend();
+        RefreshBackupChoices();
+        void VisibilityChanged()
+        {
+            if (!initialized || leaving) return;
+            UpdateCityMotion();
+            if (IsVisible && WindowState != WindowState.Minimized) RefreshFromBackend();
+        }
+        StateChanged += (_,_) => VisibilityChanged();
+        IsVisibleChanged += (_,_) => VisibilityChanged();
+        refresh.Tick+=(_,_)=>{
+            if (IsVisible && WindowState != WindowState.Minimized) RefreshFromBackend();
+            else
+            {
+                vpn = backend.ModernSession.ProxyRunning;
+                zapret = backend.ModernSession.ZapretRunning;
+                RefreshTrayStatus();
+            }
+            MonitorServer();
+        };
         Closed+=(_,_)=>{leaving=true;refresh.Stop();lifetime.Cancel();};
     }
     void Ready(object sender,RoutedEventArgs e)
@@ -89,7 +115,7 @@ public partial class MainWindow : Window
         if(leaving)return;
         var store=backend.ModernStore;var session=backend.ModernSession;
         vpn=session.ProxyRunning;zapret=session.ZapretRunning;vpnBusy=zapretBusy=backend.ModernBusy;
-        BrandTitle.ConnectionState(session.Busy,(session.ProxyRunning||session.ZapretRunning)&&!session.Busy);
+        BrandTitle.ConnectionState(session.Busy,(session.ProxyRunning ? !(health.Unavailable && observedCore == session.Proxy) : session.ZapretRunning) && !session.Busy);
         UpdatePowerControl(VpnPower,VpnAction,VpnGlyph,vpn,vpnBusy,"VPN");UpdatePowerControl(ZapretPower,ZapretAction,ZapretGlyph,zapret,zapretBusy,"zapret");
         VpnStatus.Text=vpnBusy?"Выполняется операция…":vpn?store.Settings.RoutingPreset=="direct"?"Трафик напрямую · "+session.ActiveProfile?.Core:"Ядро "+session.ActiveProfile?.Core+" запущено":"Выключен";
         ZapretStatus.Text=zapretBusy?"Выполняется операция…":zapret?"winws запущен":"Выключен";
@@ -100,7 +126,7 @@ public partial class MainWindow : Window
         bool profilesChanged=fingerprint!=profileFingerprint;
         if(profilesChanged)
         {
-            profileFingerprint=fingerprint;state.Servers=store.Profiles.Where(p=>p.Core!="zapret").Select(p=>new ModernServer{ProfileId=p.Id,Name=p.Name+(store.Profiles.Count(s=>s.Name==p.Name)>1?" ["+p.Id[..6]+"]":"")}).ToList();
+            profileFingerprint=fingerprint;state.Servers=store.Profiles.Where(p=>legacyUi?p.Core!="zapret":IsOrbitServer(p)).Select(p=>new ModernServer{ProfileId=p.Id,Name=p.Name+(store.Profiles.Count(s=>s.Name==p.Name)>1?" ["+p.Id[..6]+"]":"")}).ToList();
             loadingUi=true;ServerChoice.ItemsSource=new[]{"Автоматически"}.Concat(state.Servers.Select(s=>s.Name)).ToArray();RefreshGroups();loadingUi=false;RefreshProfiles();
         }
         var selected=backend.ModernProfile;string id=selected?.Id??"";
@@ -204,11 +230,11 @@ public partial class MainWindow : Window
     void RefreshProfiles()
     {
         if(ProfileRows==null)return;LoadConnectionSnapshots();ProfileRows.Children.Clear();string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
-        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))
+        foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))
         {
             var row=new Grid{Margin=new Thickness(0,0,0,12)};row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new(){Width=new GridLength(160)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});
             var text=new StackPanel{Margin=new Thickness(0,0,12,0),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details};text.MouseLeftButtonUp+=(_,_)=>{var report=ConnectionSnapshots.Get(backend.ModernStore,profile);if(report!=null)MessageBox.Show(this,report.Details,"Проверка подключения",MessageBoxButton.OK,MessageBoxImage.Information);};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · "+latencyResults.GetValueOrDefault(profile.Id,"HTTPS не проверен"),FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
-            var change=new Button{Content="Настроить",Margin=new Thickness(0,0,10,0)};change.Click+=(_,_)=>{if(backend.ModernSelect(profile))ShowAdvanced(1);};Grid.SetColumn(change,1);row.Children.Add(change);
+            var change=new Button{Content="Настроить",Margin=new Thickness(0,0,10,0)};change.Click+=(_,_)=>{if(backend.ModernSelect(profile))ShowAdvanced(1);};Grid.SetColumn(change,1);if(BuildEdition.Developer)row.Children.Add(change);
             var pick=new Button{Content=backend.ModernProfile?.Id==profile.Id?"Выбран":"Выбрать"};pick.Click+=(_,_)=>{try{backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);backend.ModernSelect(profile);RefreshFromBackend();RefreshProfiles();}catch(Exception ex){Toast(ex.Message);}};Grid.SetColumn(pick,2);row.Children.Add(pick);ProfileRows.Children.Add(row);
         }
     }
@@ -226,7 +252,7 @@ public partial class MainWindow : Window
         if(snapshotBusy){snapshotCancel?.Cancel();return;}
         snapshotBusy=true;snapshotCancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);SnapshotButtonState(true);bool finished=false;
         string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
-        var profiles=backend.ModernStore.Profiles.Where(p=>ReferenceEquals(sender,OrbitPingAll)||((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
+        var profiles=backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>ReferenceEquals(sender,OrbitPingAll)||((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
         try
         {
             await ServerPicker.MeasureProfiles(backend.ModernStore,profiles,r=>Dispatcher.Invoke(()=>
@@ -268,7 +294,7 @@ public partial class MainWindow : Window
     void SettingsChanged(object sender,RoutedEventArgs e){if(!initialized||loadingUi)return;try{backend.ModernAuto(AutoServer.IsChecked==true,AutoStrategy.IsChecked==true);}catch(Exception ex){Toast(ex.Message);}}
     void MotionChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.Motion=MotionChoice.IsChecked==true;App.Motion=state.Motion&&SystemParameters.ClientAreaAnimation;BrandTitle.AnimationEnabled=App.Motion;UpdateOrbitPlayback();Save();}
     void CityMotionChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.CityMotion=CityMotionChoice.IsChecked==true;UpdateCityMotion();Save();}
-    void UpdateCityMotion(){if(!legacyUi){UpdateOrbitPlayback();return;}CityBackdrop.AnimationEnabled=state.CityMotion&&SystemParameters.ClientAreaAnimation;}
+    void UpdateCityMotion(){if(!legacyUi){UpdateOrbitPlayback();return;}CityBackdrop.AnimationEnabled=IsVisible&&WindowState!=WindowState.Minimized&&state.CityMotion&&SystemParameters.ClientAreaAnimation;}
     void GlassChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.Glass=GlassChoice.IsChecked==true;ApplyGlass();Save();}
     void ApplyGlass()
     {
@@ -284,6 +310,7 @@ public partial class MainWindow : Window
     {
         if(!legacyUi){ShowOrbitSettings(false);OrbitConnectionPage.Visibility=Visibility.Collapsed;OrbitHome.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Visible;UpdateOrbitPlayback();}
         WakeQuietMode();Scroller.Visibility=Visibility.Collapsed;AdvancedHost.Visibility=Visibility.Visible;
+        if(!AdvancedTabs.Contains(tab))tab=1;
         var index=Array.IndexOf(AdvancedTabs,tab);AdvancedSection.SelectedIndex=index>=0?index:0;backend.ModernOpen(tab);backend.ModernRestyle();
     }
     void OpenAdvanced(object sender,RoutedEventArgs e)=>ShowAdvanced(1);

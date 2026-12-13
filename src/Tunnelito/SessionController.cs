@@ -19,14 +19,15 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     public string ActiveRuntimeConfig {get;private set;}="";
     public Uri? ActiveProxy {get;private set;}
     public event Action? Changed;
+    public event Action? UnexpectedVpnExit;
     public ConnectionMode Mode { get; private set; }
     public string[] ActiveZapretArguments { get; private set; } = [];
     readonly ProxyLease lease = new(store.Folder);
-    bool busy;
+    volatile bool busy;
     Preferences? activeSettings;
     int inspectionPort;
     public bool Busy => busy;
-    public void SetKillSwitchPreference(bool enabled){if(activeSettings!=null)activeSettings.KillSwitchEnabled=enabled;}
+    public void SetKillSwitchPreference(bool enabled){if(activeSettings!=null)activeSettings.KillSwitchEnabled=enabled;if(enabled)StartProtectionMonitor();else StopProtectionMonitor();}
     public bool ProxyRunning => Alive(Proxy);
     public bool ZapretRunning => Alive(Zapret);
     static bool Alive(Process? process) { try { return process != null && !process.HasExited; } catch (InvalidOperationException) { return false; } }
@@ -87,48 +88,78 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     public Task StartZapret() => Transition(ProxyRunning ? ActiveProfile : null, true);
     public Task SwitchProfile(Profile profile) => Transition(profile,ZapretRunning);
     public Task Reconfigure(Profile profile) => ProxyRunning && ActiveProfile?.Id == profile.Id ? Transition(profile, ZapretRunning) : throw new InvalidOperationException("Профиль сейчас не запущен в Tunnelito.");
-    public Task StopProxy() => Transition(null, ZapretRunning,true);
+    public Task StopProxy() => ExplicitStop(ZapretRunning);
     public Task StopZapret() => Transition(ProxyRunning ? ActiveProfile : null, false);
-    public Task StopAll() => Transition(null, false,true);
-    async Task Transition(Profile? profile, bool zapret,bool releaseProtection=false)
+    public Task StopAll() => ExplicitStop(false);
+    async Task ExplicitStop(bool keepZapret)
+    {
+        if (busy) throw new InvalidOperationException("Дождись завершения переключения режима.");
+        busy = true;
+        try
+        {
+            // Finish releasing filters before allowing another connection. An invalid
+            // standalone zapret configuration must not prevent an explicit VPN stop.
+            bool keepExisting = keepZapret && Proxy == null && Mode == ConnectionMode.ZapretOnly;
+            await KillSwitchLifecycle.Stop(
+                keepExisting ? () => Task.CompletedTask : StopOwned,
+                ReleaseProtectionAfterExplicitStop,
+                () => { if (Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null) NetworkRecovery.FlushDns(); });
+            if (keepZapret && !keepExisting)
+            {
+                Preflight(null, true, store.Settings, ConnectionMode.ZapretOnly);
+                try { await StartMode(null, true, store.Settings, ConnectionMode.ZapretOnly); }
+                catch { await StopOwned(); throw; }
+            }
+        }
+        finally { busy = false; Changed?.Invoke(); }
+    }
+    public void ReleaseProtectionAfterExplicitStop()
+    {
+        StopProtectionMonitor();
+        if(IsAdmin()&&Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)
+        {
+            KillSwitch.Release();
+            log("Kill switch: фильтры сняты по явному отключению или выходу.");
+        }
+    }
+    async Task Transition(Profile? profile, bool zapret)
     {
         if (busy) throw new InvalidOperationException("Дождись завершения переключения режима.");
         var target = RuntimePolicy.Mode(profile != null, zapret);
-        if (Mode == target && ReferenceEquals(profile, ActiveProfile) && ProxyRunning == (profile != null) && ZapretRunning == zapret && Equals(activeSettings?.Connection,store.Settings.Connection)&&activeSettings?.RoutingPreset==store.Settings.RoutingPreset&&activeSettings?.FallbackRoute==store.Settings.FallbackRoute&&activeSettings?.HttpsInspection==store.Settings.HttpsInspection){if(releaseProtection&&store.Settings.KillSwitchEnabled&&IsAdmin()&&Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)KillSwitch.Release();return;}
+        if (Mode == target && ReferenceEquals(profile, ActiveProfile) && ProxyRunning == (profile != null) && ZapretRunning == zapret && Equals(activeSettings?.Connection,store.Settings.Connection)&&activeSettings?.RoutingPreset==store.Settings.RoutingPreset&&activeSettings?.FallbackRoute==store.Settings.FallbackRoute&&activeSettings?.UseHttpsInspection==store.Settings.UseHttpsInspection)return;
         var previousProfile = ProxyRunning && ActiveProfile!=null ? SharedRouting.Copy(ActiveProfile) : null; var previousZapret = ZapretRunning;
         var previousSettings = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.Text.Json.JsonSerializer.Serialize(activeSettings ?? store.Settings))!;
         // Validate and write the target before touching live processes.
         Preflight(profile, zapret, store.Settings, target);
-        busy = true; Changed?.Invoke();
+        busy = true;
         try
         {
+            Changed?.Invoke();
             if(profile!=null)await ValidateCandidate(profile,store.Settings,target);
             if(profile!=null&&store.Settings.KillSwitchEnabled)
             {
                 await KillSwitchBootstrap.Prepare(store.Folder,profile);
                 KillSwitch.Arm(Executable(profile));
             }
-            await StopOwned();
-            try
+            async Task RestorePrevious()
             {
-                await StartMode(profile, zapret, store.Settings, target);
-                if(releaseProtection&&profile==null&&store.Settings.KillSwitchEnabled&&IsAdmin()&&Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)KillSwitch.Release();
-                if (profile != null)
-                {
-                    store.Settings.LastConnectedProfileId = profile.Id;
-                    try { store.Save(); } catch (Exception ex) { log("Не удалось запомнить сервер: " + ex.Message); }
-                }
+                // A failed switch may have pre-armed a different executable. Restore
+                // the previous core exception before it begins its own bootstrap.
+                if (previousProfile != null && previousSettings.KillSwitchEnabled)
+                    KillSwitch.Arm(Executable(previousProfile, previousSettings));
+                await StartMode(previousProfile, previousZapret, previousSettings,
+                    RuntimePolicy.Mode(previousProfile != null, previousZapret));
+                log("Предыдущий режим восстановлен.");
             }
-            catch (Exception failure)
+            await KillSwitchLifecycle.Replace(
+                StopOwned,
+                () => StartMode(profile, zapret, store.Settings, target),
+                previousProfile != null || previousZapret ? RestorePrevious : null,
+                log);
+            if (profile != null)
             {
-                await StopOwned();
-                log("Не удалось переключить режим: " + failure.Message);
-                if (previousProfile != null || previousZapret)
-                {
-                    try { await StartMode(previousProfile, previousZapret, previousSettings, RuntimePolicy.Mode(previousProfile != null, previousZapret)); log("Предыдущий режим восстановлен."); }
-                    catch (Exception rollback) { await StopOwned(); log("Восстановление не удалось: " + rollback.Message + ". Оба процесса остановлены."); }
-                }
-                throw;
+                store.Settings.LastConnectedProfileId = profile.Id;
+                try { store.Save(); } catch (Exception ex) { log("Не удалось запомнить сервер: " + ex.Message); }
             }
         }
         finally { busy = false; Changed?.Invoke(); }
@@ -198,6 +229,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
             log("Xray: Discord направлен напрямую по доменам и указанным IP голоса. Правила EXE требуют профиля sing-box с TUN и к Xray не применяются.");
         Mode = mode;
         activeSettings = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.Text.Json.JsonSerializer.Serialize(settings))!;
+        if(p!=null&&settings.KillSwitchEnabled)StartProtectionMonitor();
         log("Режим: " + RuntimePolicy.Label(mode)); Changed?.Invoke();
     }
     async Task StartProxyCore(Profile p, Preferences settings, ConnectionMode mode)
@@ -212,7 +244,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
             liveRouteSets=LiveRouteSets.Create(File.ReadAllText(runtime),store.Folder,SharedRouting.ForProfile(p,settings),mode==ConnectionMode.Combined);File.WriteAllText(runtime,liveRouteSets.Config);
         }
         int httpsVpn=0,httpsDirect=0;
-        if(settings.HttpsInspection)
+        if(settings.UseHttpsInspection)
         {
             if(p.Core!="sing-box")throw new InvalidOperationException("HTTPS-перехват сейчас поддерживает sing-box. Отключи его для другого ядра.");
             if(!HttpsCertificate.Trusted(store.Folder))throw new InvalidOperationException("Установи сертификат HTTPS в настройках Tunnelito.");
@@ -247,19 +279,23 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         Proxy = process; ActiveProfile = p; Start(process);
         if (HasLocalInput(network))
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             while (true)
             {
-                if (process.HasExited) throw new InvalidOperationException($"Ядро завершилось: код {process.ExitCode}.");
+                if (process.HasExited) throw new InvalidOperationException($"Ядро завершилось с кодом {process.ExitCode}.");
+                if (timeout.IsCancellationRequested)
+                    throw new TimeoutException($"Локальный прокси не ответил на порту {proxy.Port} за 20 секунд.");
                 try { await Diagnostics.Tcp(proxy.Host, proxy.Port, timeout.Token); break; }
-                catch (System.Net.Sockets.SocketException) { await Task.Delay(100, timeout.Token); }
+                catch (System.Net.Sockets.SocketException) { }
+                catch (OperationCanceledException) { } // A single probe has its own five-second deadline.
+                await Task.Delay(100);
             }
         }
         else { await Task.Delay(500); if (process.HasExited) throw new InvalidOperationException($"Ядро завершилось: код {process.ExitCode}."); }
         // A listening mixed inbound can precede Wintun creation by many seconds.
         // Keep the transition open until every TUN has its address and auto-route.
         await CoreStartup.Wait(process,()=>p.Core!="sing-box"||TunRuntime.Ready(File.ReadAllText(runtime)),TimeSpan.FromSeconds(30));
-        if(settings.HttpsInspection)
+        if(settings.UseHttpsInspection)
         {
             if(inspectionPort==0)inspectionPort=AvailablePort();
             HttpsInspector=new HttpsInspectionProxy(store.Folder,settings,p,proxy,httpsVpn,httpsDirect,inspectionPort);
@@ -268,7 +304,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         else if (network.SystemProxy) { lease.Apply(proxy); log("Системный прокси включён до отключения VPN."); }
         ActiveProxy=proxy;
         ActiveTransport=ConnectionTransport.Describe(network,File.ReadAllText(runtime));
-        if(settings.HttpsInspection)ActiveTransport+=" + HTTPS-перехват";
+        if(settings.UseHttpsInspection)ActiveTransport+=" + HTTPS-перехват";
         ActiveRuntimeConfig=File.ReadAllText(runtime);
         if(settings.KillSwitchEnabled)KillSwitch.Arm(Executable(p,settings),KillSwitch.Tunnel(ActiveRuntimeConfig));
         log($"[{p.Core}] PID {process.Id}"); _ = Observe(process, false);
@@ -291,8 +327,9 @@ public sealed partial class EngineSession(Store store, Action<string> log)
             if ((zapret ? Zapret : Proxy) != process) return;
             log($"{(zapret ? "zapret" : "VPN")} завершился: код {process.ExitCode}.");
             if(!zapret&&store.Settings.KillSwitchEnabled)log("Kill switch: выход вне VPN заблокирован. Подключись снова или нажми «Выключить VPN», чтобы снять блокировку.");
-            if (zapret) { Zapret = null; ActiveZapretArguments = []; } else { Proxy = null; ActiveProfile = null; ActiveTransport=""; ActiveProxy=null; ActiveRuntimeConfig=""; RestoreProxy();HttpsInspector?.Dispose();HttpsInspector=null;udpProcessRoutes?.Dispose();udpProcessRoutes=null; }
+            if (zapret) { Zapret = null; ActiveZapretArguments = []; } else { StopProtectionMonitor();Proxy = null; ActiveProfile = null; ActiveTransport=""; ActiveProxy=null; ActiveRuntimeConfig=""; RestoreProxy();HttpsInspector?.Dispose();HttpsInspector=null;udpProcessRoutes?.Dispose();udpProcessRoutes=null; }
             process.Dispose();
+            if (!zapret) UnexpectedVpnExit?.Invoke();
             while (busy) await Task.Delay(50);
             // If a transition or shutdown already replaced the sibling, it owns the final state.
             var target = RuntimePolicy.Mode(ProxyRunning, ZapretRunning);
@@ -304,6 +341,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     void RestoreProxy() { try { var result = lease.Restore(); if (result.Length > 0) log(result); } catch (Exception ex) { log("Не удалось восстановить прокси: " + ex.Message + ". Файл восстановления сохранён."); } }
     async Task StopOwned()
     {
+        StopProtectionMonitor();
         var proxy = Proxy; var zapret = Zapret; Proxy = null; Zapret = null; ActiveProfile = null;
         bool hadProxy=proxy!=null;
         ActiveTransport="";ActiveProxy=null;ActiveRuntimeConfig="";
@@ -312,8 +350,30 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         RestoreProxy();
         try{HttpsInspector?.Dispose();}catch(Exception ex){log("Остановка HTTPS: "+ex.Message);}finally{HttpsInspector=null;}
         try{udpProcessRoutes?.Dispose();}catch(Exception ex){log("Остановка правил UDP: "+ex.Message);}finally{udpProcessRoutes=null;}
-        try { if (proxy != null) await Kill(proxy); }
-        finally { if (zapret != null) await Kill(zapret); if(hadProxy&&!store.Settings.KillSwitchEnabled)NetworkRecovery.FlushDns(); Mode = ConnectionMode.Off; Changed?.Invoke(); }
+        async Task StopCore(Process? process, bool isProxy)
+        {
+            if (process == null) return;
+            try { await Kill(process, retainOnFailure: true); }
+            catch
+            {
+                // Keep ownership so a second cleanup can retry instead of spawning a
+                // duplicate core while the old process may still own the TUN.
+                if (Alive(process)) { if (isProxy) Proxy = process; else Zapret = process; }
+                throw;
+            }
+        }
+        try
+        {
+            try { await StopCore(proxy, true); }
+            finally { await StopCore(zapret, false); }
+        }
+        finally
+        {
+            Mode = RuntimePolicy.Mode(ProxyRunning, ZapretRunning);
+            if (hadProxy && !store.Settings.KillSwitchEnabled && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null)
+                NetworkRecovery.FlushDns();
+            Changed?.Invoke();
+        }
     }
     async Task StopAuditZapret()
     {
@@ -345,10 +405,10 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         }
         finally { try { await StopAuditZapret(); } finally { busy = false; Changed?.Invoke(); } }
     }
-    static async Task Kill(Process process)
+    static async Task Kill(Process process, bool retainOnFailure = false)
     {
         try { if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); } }
-        catch (InvalidOperationException) { }
-        finally { process.Dispose(); }
+        catch (InvalidOperationException) when (!Alive(process)) { }
+        finally { if (!retainOnFailure || !Alive(process)) process.Dispose(); }
     }
 }

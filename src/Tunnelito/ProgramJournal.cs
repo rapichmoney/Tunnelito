@@ -8,6 +8,7 @@ public static class ProgramJournal
 {
     static readonly object Gate = new();
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Secrets = new();
+    static string FileOrder(string path){string name=Path.GetFileNameWithoutExtension(path);return name.Length==10?name+"-0000":name;}
     public static void RegisterConfig(string config)
     {
         try
@@ -46,8 +47,11 @@ public static class ProgramJournal
             lock (Gate)
             {
                 Directory.CreateDirectory(Folder);
-                var path = Path.Combine(Folder, DateTime.UtcNow.ToString("yyyy-MM-dd") + ".ndjson");
-                if (File.Exists(path) && new FileInfo(path).Length > 4 * 1024 * 1024) return;
+                string day=DateTime.UtcNow.ToString("yyyy-MM-dd");
+                var path = Path.Combine(Folder, day + ".ndjson");
+                int part=0;
+                while(File.Exists(path)&&new FileInfo(path).Length>=4*1024*1024)
+                    path=Path.Combine(Folder,day+"-"+(++part).ToString("D4")+".ndjson");
                 File.AppendAllText(path, JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, category, message = Clean(message) }) + "\n");
                 foreach (var old in new DirectoryInfo(Folder).GetFiles("*.ndjson").Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-14))) old.Delete();
             }
@@ -60,7 +64,7 @@ public static class ProgramJournal
         lock (Gate)
         {
             if (!Directory.Exists(Folder)) return [];
-            var rows = Directory.GetFiles(Folder, "*.ndjson").Order().TakeLast(2).SelectMany(File.ReadLines).TakeLast(1500).ToArray();
+            var rows = Directory.GetFiles(Folder, "*.ndjson").OrderBy(FileOrder,StringComparer.Ordinal).TakeLast(2).SelectMany(File.ReadLines).TakeLast(1500).ToArray();
             var result = new List<string>(); int bytes = 0;
             foreach (var row in rows.Reverse())
             {
@@ -82,7 +86,7 @@ public static class ProgramJournal
             catch (JsonException) { }
             var result = new List<string>(); int bytes = 0;
             if (!Directory.Exists(Folder)) return new([], positions);
-            foreach (var file in Directory.GetFiles(Folder, "*.ndjson").Order())
+            foreach (var file in Directory.GetFiles(Folder, "*.ndjson").OrderBy(FileOrder,StringComparer.Ordinal))
             {
                 var name = Path.GetFileName(file); int line = 0, skip = positions.GetValueOrDefault(name);
                 foreach (var row in File.ReadLines(file))

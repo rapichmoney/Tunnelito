@@ -17,8 +17,23 @@ static class Program
     static IEnumerable<T> Visual<T>(DependencyObject node)where T:DependencyObject{if(node is T t)yield return t;for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)foreach(var child in Visual<T>(VisualTreeHelper.GetChild(node,i)))yield return child;}
     static void Capture(MainWindow window,string name){window.UpdateLayout();var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(window);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine("Tunnelito.OrbitChecks",name));encoder.Save(file);}
     static void Wait(Func<bool> condition){var end=DateTime.UtcNow.AddSeconds(15);while(!condition()){if(DateTime.UtcNow>end)throw new TimeoutException();Pump();}}
-    [STAThread]static int Main()
+    [STAThread]static int Main(string[] args)
     {
+        if(args.Contains("--borders"))
+        {
+            var assembly=typeof(Tunnelito.Orbit.CountryBorders).Assembly;
+            using var stream=assembly.GetManifestResourceStream(assembly.GetManifestResourceNames().Single(n=>n.EndsWith("countries.geojson")))!;
+            using var doc=System.Text.Json.JsonDocument.Parse(stream);
+            var codes=doc.RootElement.GetProperty("features").EnumerateArray().Select(f=>f.GetProperty("properties").GetProperty("code").GetString()!).Distinct().ToArray();
+            foreach(var code in codes.Append(codes.First().ToLowerInvariant()))
+            {
+                var mesh=Tunnelito.Orbit.CountryBorders.Mesh(code);
+                if(mesh==null || !mesh.IsFrozen || mesh.Positions.Count<6 || mesh.TriangleIndices.Any(i=>i<0 || i>=mesh.Positions.Count) ||
+                   string.IsNullOrEmpty(Tunnelito.Orbit.CountryBorders.Name(code)))throw new Exception("Invalid border "+code);
+            }
+            Check(codes.Length>150 && Tunnelito.Orbit.CountryBorders.Mesh("???")==null,$"{codes.Length} country borders, eviction and unknown country");
+            return 0;
+        }
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml")});SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         MainWindow? window=null;
         try

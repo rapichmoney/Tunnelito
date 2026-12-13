@@ -52,7 +52,7 @@ public static class ServerPicker
         if (p.Core is not ("sing-box" or "Xray") || !p.AutoCandidate) return false;
         try { _ = TestConfig(p, 32080); return true; } catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException) { return false; }
     }
-    public static bool Compatible(Profile profile,Preferences settings)=>Eligible(profile)&&(profile.Core=="sing-box"||settings.Connection?.Tun!=true&&!settings.HttpsInspection);
+    public static bool Compatible(Profile profile,Preferences settings)=>Eligible(profile)&&(profile.Core=="sing-box"||settings.Connection?.Tun!=true&&!settings.UseHttpsInspection);
     public static async Task<List<ServerScore>> Measure(Store store, Action<string> log, CancellationToken cancellation)
     {
         var candidates = store.Profiles.Where(p=>Compatible(p,store.Settings)).ToArray();

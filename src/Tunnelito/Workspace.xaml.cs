@@ -50,7 +50,7 @@ public partial class Workspace : UserControl
         LoadAutomation();
         if (store.Profiles.Count == 0)
         {
-            store.Profiles.Add(new Profile { Name = "Локальный прокси / прямой выход", Protocol = "JSON", Config = "{\n  \"log\": {\"level\": \"info\"},\n  \"inbounds\": [{\"type\": \"mixed\", \"listen\": \"127.0.0.1\", \"listen_port\": 2080}],\n  \"outbounds\": [{\"type\": \"direct\"}]\n}" });
+            store.Profiles.Add(new Profile { Name = "Локальный прокси / прямой выход", Protocol = "JSON", Config = StarterConfig });
         }
         CoreChoice.SelectionChanged += (_, _) => { if (!loading && selected != null) SettingsHint.Text = "Изменение ядра применяется после сохранения. Формат конфигурации должен ему соответствовать."; };
         RefreshProfiles(); ProfileList.SelectedItem = store.Profiles.FirstOrDefault(p => p.Id == store.Settings.LastConnectedProfileId) ?? store.Profiles.FirstOrDefault();
@@ -93,7 +93,12 @@ public partial class Workspace : UserControl
             if (!updateClosing && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null) _ = PendingUpdates.StartApp(store.Folder, AppContext.BaseDirectory);
         }
         catch (Exception ex) { Write(ex.Message); MessageBox.Show("Ошибка при закрытии: " + ex.Message); }
-        finally { SystemEvents.UserPreferenceChanged -= WindowsThemeChanged; closed = true; _ = Dispatcher.BeginInvoke(new Action(() => Window.GetWindow(this).Close())); }
+        finally
+        {
+            try { session.ReleaseProtectionAfterExplicitStop(); NetworkRecovery.FlushDns(); }
+            catch(Exception ex){Write("Не удалось снять kill switch при выходе: "+ex.Message+". Для восстановления сети запусти Tunnelito.exe --release-kill-switch.");}
+            finally { SystemEvents.UserPreferenceChanged -= WindowsThemeChanged; closed = true; _ = Dispatcher.BeginInvoke(new Action(() => Window.GetWindow(this).Close())); }
+        }
     }
     async void Safe(Func<Task> action)
     {
@@ -276,6 +281,9 @@ public partial class Workspace : UserControl
         return Task.CompletedTask;
     });
     void Paste(object sender, RoutedEventArgs e) => Safe(async () => { var text = (await ClipboardContent.Read()).Text.Trim(); if (Subscriptions.IsInput(text)) await ImportSubscription(text); else ImportText(text); });
+    const string StarterConfig = "{\n  \"log\": {\"level\": \"info\"},\n  \"inbounds\": [{\"type\": \"mixed\", \"listen\": \"127.0.0.1\", \"listen_port\": 2080}],\n  \"outbounds\": [{\"type\": \"direct\"}]\n}";
+    internal static bool IsStarter(Profile p) => p.Config == StarterConfig && p.Name == "Локальный прокси / прямой выход";
+    internal void ImportFromDisk() => ImportFile(this, new RoutedEventArgs());
     void ImportFile(object sender, RoutedEventArgs e) => Safe(() =>
     {
         var dialog = new OpenFileDialog { Filter = "Конфигурации и ссылки|*.json;*.yaml;*.yml;*.txt|Все файлы|*.*" };

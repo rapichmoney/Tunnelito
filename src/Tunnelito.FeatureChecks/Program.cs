@@ -33,6 +33,9 @@ static class Program
                 var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);listener.Start();int port=((System.Net.IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
                 var store=new Store(folder);var profile=new Profile{Name="Test only",LocalPort=port,ProxyUri="http://127.0.0.1:"+port,Config=$"{{\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{port}}}],\"outbounds\":[{{\"type\":\"selector\",\"tag\":\"proxy\",\"outbounds\":[\"direct\"]}},{{\"type\":\"direct\",\"tag\":\"direct\"}}]}}"};store.Profiles.Add(profile);store.Settings.LastConnectedProfileId=profile.Id;store.Settings.Connection=new(false,false,port);store.Settings.SharedQuickRoutes=[];store.Settings.UiMode=mode;store.Settings.TrayEnabled=false;store.Settings.QuietMode=false;store.Settings.CheckComponentUpdates=false;store.Settings.InterfaceMotion=false;store.Settings.AsciiBackground=false;store.Save();
                 window=new MainWindow();window.Show();Pump();Check(!((TextBlock)window.FindName("Notice")).Text.Contains("Профили и настройки хранятся на этом компьютере"),mode+" footer has no default informational caption");var backend=(Workspace)typeof(MainWindow).GetField("backend",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+                var advanced=(ComboBox)window.FindName("AdvancedSection");
+                Check(advanced.Items.Count==(BuildEdition.Developer?7:2),mode+" edition limits advanced sections");
+                Check(advanced.Items.Cast<string>().Contains("JSON / YAML")==BuildEdition.Developer,mode+" raw editor follows edition");
                 Check(!backend.ModernStore.Settings.KillSwitchEnabled&&window.FindName("KillSwitchToggle") is CheckBox {IsChecked:false},mode+" kill switch control is available and disabled by default");
                 Check(window.FindName("KillSwitchRelease") is Button,mode+" kill switch has an explicit recovery action");
                 if(mode=="orbit")
@@ -49,7 +52,19 @@ static class Program
                     int captureIndex=0;
                     foreach(var category in categories.Children.OfType<Button>())
                     {
+                        Check(category.IsVisible,"Settings category is visible before clicking");
+                        var direct = !BuildEdition.Developer && Tree<TextBlock>(category).Any(t=>t.Text=="Подключение");
                         category.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(15);
+                        if (direct)
+                        {
+                            Check(((FrameworkElement)window.FindName("OrbitConnectionPage")).IsVisible &&
+                                !((FrameworkElement)window.FindName("OrbitSettingsDrawer")).IsHitTestVisible,
+                                "Public opens connection settings directly");
+                            ((Button)window.FindName("HomeNav")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            Call(window,"ShowOrbitSettings",true);
+                            Pump();
+                            continue;
+                        }
                         Check(categoryPage.Children.Cast<UIElement>().Count(x=>x.Visibility==Visibility.Visible)==1,"A settings category shows exactly one page");
                         if(args.Contains("--settings-capture"))
                         {
@@ -152,10 +167,20 @@ static class Program
                 AcceptRules(app,window,()=>backend.ModernImportText(updateExport));
                 Check(backend.ModernStore.Settings.SharedQuickRoutes!.Count==beforeUpdate&&backend.ModernStore.Settings.SharedQuickRoutes.Single(r=>r.Value=="json-import.example.org").Direct,mode+" reimport updates changed route without duplicate");
                 var same=new DomainBatchWindow(updateExport,backend.ModernStore.Settings.SharedQuickRoutes.Select(r=>new RouteRule{Kind=r.Kind,Value=r.Value,Route=r.Direct?"Напрямую":r.Zapret?"Через zapret":"Через VPN"}));same.Show();Pump();Check(Tree<TextBlock>(same).Any(t=>t.Text.Contains("Импорт не требуется")),mode+" identical export explains that rules already match");same.Close();
-                Call(window,"SelectPage",3);Pump();Check(Tree<Button>(window).Any(b=>b.Content?.ToString()=="Переустановить ядра Tunnelito…"),mode+" offers scoped core repair");
-                Check(Tree<Button>(window).Any(b=>b.Content?.ToString()=="Применить HTTPS-настройки")&&!backend.ModernStore.Settings.HttpsInspection,mode+" HTTPS feature is visible and off by default");
-                Check(Tree<Button>(window).Any(b=>b.Content?.ToString()=="Удалить доверие")&&Tree<Button>(window).Any(b=>b.Content?.ToString()=="Очистить временные правила"),mode+" certificate and transient rule removal are accessible");
-                bool noTrustBlocked=false;try{Wait(backend.ModernSetHttpsInspection(true,[]));}catch(InvalidOperationException){noTrustBlocked=true;}Check(noTrustBlocked&&!backend.ModernStore.Settings.HttpsInspection,mode+" untrusted inspection cannot be enabled accidentally");
+                Call(window,"SelectPage",3);
+                Pump();
+                var labels = Tree<Button>(window).Select(b => b.Content?.ToString()).ToHashSet();
+                var repairLabel = BuildEdition.Developer ? "Переустановить ядра Tunnelito…" : "Восстановить компоненты…";
+                Check(labels.Contains(repairLabel),mode+" offers scoped core repair");
+                Check(labels.Contains("Применить HTTPS-настройки")==BuildEdition.Developer &&
+                    !backend.ModernStore.Settings.UseHttpsInspection,mode+" HTTPS controls follow edition and default off");
+                Check(labels.Contains("Удалить доверие")==BuildEdition.Developer &&
+                    labels.Contains("Очистить временные правила")==BuildEdition.Developer,mode+" inspection tools follow edition");
+                bool noTrustBlocked=false;
+                try { Wait(backend.ModernSetHttpsInspection(true,[])); }
+                catch(NotSupportedException) when (!BuildEdition.Developer) { noTrustBlocked=true; }
+                catch(InvalidOperationException) when (BuildEdition.Developer) { noTrustBlocked=true; }
+                Check(noTrustBlocked&&!backend.ModernStore.Settings.HttpsInspection,mode+" untrusted inspection cannot be enabled accidentally");
                 if(mode=="orbit"&&args.Contains("--process"))
                 {
                     backend.ModernSaveRoutes([]);BundledCores.Bind(backend.ModernStore,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tunnelito"));

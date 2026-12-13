@@ -27,6 +27,36 @@ public partial class MainWindow
         OrbitAutoChoice.Padding=new Thickness(10,6,10,6);
         foreach(var button in bottom.Children.OfType<Button>())button.Height=36;
 
+        var items=Navigation.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>())
+            .Select(b=>(Button:b,b.Height,b.Margin,b.Padding,b.MinHeight)).ToArray();
+        var divider=(Border)bottom.Children[0];
+        var toolHeader=(Grid)OrbitServerTools.Children[0];
+        var headerMargin=toolHeader.Margin;
+        var searchLabel=OrbitServerTools.Children.OfType<TextBlock>().First();
+        var searchMargin=OrbitServerSearch.Margin;
+        var autoMargin=OrbitAutoChoice.Margin;
+        bool compact=false;
+        OrbitSidebar.SizeChanged+=(_,e)=>
+        {
+            bool small=e.NewSize.Height<650;
+            if(compact==small)return;
+            compact=small;
+            searchLabel.Visibility=small?Visibility.Collapsed:Visibility.Visible;
+            OrbitServerSearch.ToolTip=searchLabel.Text;
+            OrbitServerSearch.Margin=small?new Thickness(3,0,3,4):searchMargin;
+            OrbitAutoChoice.Margin=small?new Thickness(0):autoMargin;
+            OrbitSidebar.Padding=small?new Thickness(14,6,14,4):new Thickness(14,18,14,12);
+            divider.Margin=new Thickness(8,small?4:12,8,small?4:10);
+            toolHeader.Margin=small?new Thickness(6,0,0,3):headerMargin;
+            foreach(var item in items)
+            {
+                item.Button.MinHeight=small?28:item.MinHeight;
+                item.Button.Height=small?30:item.Height;
+                item.Button.Padding=small?new Thickness(14,3,14,3):item.Padding;
+                item.Button.Margin=small?new Thickness(0):item.Margin;
+            }
+        };
+
         var original=SettingsPage.Children.Cast<UIElement>().ToArray();SettingsPage.Children.Clear();
         var protection=original[0];
         var appearance=new StackPanel();var updates=new StackPanel();var sections=new List<(string Name,string Description,UIElement Body)>();
@@ -42,6 +72,8 @@ public partial class MainWindow
                 body.Children.Add(new TextBlock{Text="TUN, системный прокси, DNS и стратегия zapret.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,20)});body.Children.Add(connection);
                 sections.Add(("Подключение","VPN, zapret и DNS",body));
             }
+            else if(item is StackPanel {Tag:"LegacyCertificate"} legacy)
+                sections.Add(("Сертификат Tunnelito","Управление доверием Windows",legacy));
             else if(item is StackPanel https && https.Children.OfType<TextBlock>().Any(t=>t.Text=="Зависимые запросы HTTPS"))
                 sections.Add(("HTTPS и сертификаты","Перехват, исключения и доверие",https));
             else if(!connectionSeen)appearance.Children.Add(item);
@@ -52,9 +84,9 @@ public partial class MainWindow
             }
             else updates.Children.Add(item);
         }
-        sections.Insert(0,("Защита","Kill switch",protection));
+        sections.Insert(0,("Защита",BuildEdition.Developer?"Kill switch":"Блокировка интернета при сбое VPN",protection));
         sections.Add(("Оформление","Фон, движение и страна",appearance));
-        sections.Add(("Обновления","Версия и восстановление ядер",updates));
+        sections.Add(("Обновления",BuildEdition.Developer?"Версия и восстановление ядер":"Версия и восстановление компонентов",updates));
         var categories=new StackPanel();var content=new StackPanel();
         var back=new Button{Content="Назад к настройкам",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),ToolTip="Вернуться к списку настроек"};
         System.Windows.Automation.AutomationProperties.SetName(back,"Назад к настройкам");
@@ -73,11 +105,17 @@ public partial class MainWindow
             section.Body.Visibility=Visibility.Collapsed;page.Children.Add(section.Body);
             var row=new Grid();row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
             var copy=new StackPanel();copy.Children.Add(new TextBlock{Text=section.Name,FontSize=16,FontWeight=FontWeights.SemiBold});
-            string description=section.Description.Length>0?section.Description:section.Name switch{"Автозапуск и автоматика"=>"Запуск Windows и выбор подключения","Режим покоя"=>"Затухание окна по таймеру","Оверлей"=>"Скорость VPN поверх окон","Трей"=>"Управление из области уведомлений",_=>""};
-            if(description.Length>0)copy.Children.Add(new TextBlock{Text=description,FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});
+            string description=section.Description.Length>0?section.Description:section.Name switch{"Автозапуск и автоматика"=>"Запуск при входе и резервный сервер","Режим покоя"=>"Затухание окна по таймеру","Оверлей"=>"Скорость VPN поверх окон","Трей"=>"Значок Tunnelito рядом с часами",_=>""};
+            if(description.Length>0)copy.Children.Add(new TextBlock{Text=description,TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,2,0,0)});
             row.Children.Add(copy);var arrow=new TextBlock{Text="›",FontSize=23,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(16,0,0,0)};Grid.SetColumn(arrow,1);row.Children.Add(arrow);
-            var button=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,16,12,16),Margin=new Thickness(0,0,0,2)};
-            button.Click+=(_,_)=>{foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;pageHeader.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};categories.Children.Add(button);
+            var button=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,0,2)};
+            button.Click+=(sender,e)=>{
+                if(!BuildEdition.Developer && App.UseOrbitUi && section.Name=="Подключение")
+                {
+                    OrbitOpenConnection(button,e);
+                    return;
+                }
+                foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;pageHeader.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};categories.Children.Add(button);
         }
         SettingsPage.Children.Add(categories);SettingsPage.Children.Add(content);
     }

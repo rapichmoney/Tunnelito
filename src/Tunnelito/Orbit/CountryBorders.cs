@@ -1,5 +1,5 @@
-using System.Collections.Concurrent;
-using System.Reflection;
+using System.IO;
+
 using System.Text.Json;
 using System.Windows.Media.Media3D;
 
@@ -7,23 +7,66 @@ namespace Tunnelito.Orbit;
 
 public static class CountryBorders
 {
-    sealed record Country(string Name,List<Point3D[]> Rings);
+    sealed record Country(string Name,List<(int Offset,int Length)> Features);
     static readonly Lazy<Dictionary<string,Country>> countries=new(Load);
-    static readonly ConcurrentDictionary<string,MeshGeometry3D> meshes=new();
+    static readonly Dictionary<string,MeshGeometry3D> meshes=new(StringComparer.OrdinalIgnoreCase);
+    static readonly Queue<string> order=new();
     public static string? Name(string code)=>countries.Value.GetValueOrDefault(code)?.Name;
     public static MeshGeometry3D? Mesh(string code)
     {
         if(!countries.Value.TryGetValue(code,out var country))return null;
-        return meshes.GetOrAdd(code,_=>Build(country));
+        lock(meshes)
+        {
+            if(meshes.TryGetValue(code,out var cached))return cached;
+            var mesh=Build(ReadRings(country));
+            if(order.Count>=4)meshes.Remove(order.Dequeue());
+            order.Enqueue(code);
+            return meshes[code]=mesh;
+        }
+    }
+    static Stream OpenMap()
+    {
+        var assembly=typeof(CountryBorders).Assembly;
+        return assembly.GetManifestResourceStream(assembly.GetManifestResourceNames().Single(n=>n.EndsWith("countries.geojson")))!;
     }
     static Dictionary<string,Country> Load()
     {
-        using var stream=Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n=>n.EndsWith("countries.geojson")).Select(n=>Assembly.GetExecutingAssembly().GetManifestResourceStream(n)!).First();
-        using var data=JsonDocument.Parse(stream);var result=new Dictionary<string,Country>(StringComparer.OrdinalIgnoreCase);
-        foreach(var feature in data.RootElement.GetProperty("features").EnumerateArray())
+        using var stream=OpenMap();
+        var bytes=new byte[checked((int)stream.Length)];
+        stream.ReadExactly(bytes);
+        var reader=new Utf8JsonReader(bytes);
+        var result=new Dictionary<string,Country>(StringComparer.OrdinalIgnoreCase);
+        while(reader.Read())
         {
-            string code=feature.GetProperty("properties").GetProperty("code").GetString()!;
-            var country=result.GetValueOrDefault(code)??new Country(feature.GetProperty("properties").GetProperty("name").GetString()!,[]);result[code]=country;
+            if(reader.TokenType!=JsonTokenType.StartObject || reader.CurrentDepth!=2)continue;
+            int start=checked((int)reader.TokenStartIndex);
+            string? code=null, name=null;
+            while(reader.Read() && reader.TokenType!=JsonTokenType.EndObject)
+            {
+                bool properties=reader.ValueTextEquals("properties"u8);
+                reader.Read();
+                if(!properties){reader.Skip();continue;}
+                using var props=JsonDocument.ParseValue(ref reader);
+                code=props.RootElement.GetProperty("code").GetString();
+                name=props.RootElement.GetProperty("name").GetString();
+            }
+            if(code==null || name==null)throw new JsonException("Missing country metadata");
+            if(!result.TryGetValue(code,out var entry))result[code]=entry=new Country(name,[]);
+            entry.Features.Add((start,checked((int)reader.BytesConsumed)-start));
+        }
+        return result;
+    }
+    static List<Point3D[]> ReadRings(Country country)
+    {
+        using var stream=OpenMap();
+        var rings=new List<Point3D[]>();
+        foreach(var (offset,length) in country.Features)
+        {
+            stream.Position=offset;
+            var bytes=new byte[length];
+            stream.ReadExactly(bytes);
+            using var document=JsonDocument.Parse(bytes);
+            var feature=document.RootElement;
             void Polygon(JsonElement polygon)
             {
                 foreach(var ring in polygon.EnumerateArray())
@@ -37,22 +80,22 @@ public static class CountryBorders
                         int steps=Math.Max(1,(int)Math.Ceiling(Math.Acos(Math.Clamp(Vector3D.DotProduct(a,b),-1,1))/.015));
                         for(int j=0;j<steps;j++){var v=a+(b-a)*((double)j/steps);v.Normalize();dense.Add((Point3D)v);}
                     }
-                    country.Rings.Add(dense.ToArray());
+                    rings.Add(dense.ToArray());
                 }
             }
             var geometry=feature.GetProperty("geometry");var coordinates=geometry.GetProperty("coordinates");
             if(geometry.GetProperty("type").GetString()=="Polygon")Polygon(coordinates);else foreach(var polygon in coordinates.EnumerateArray())Polygon(polygon);
         }
-        return result;
+        return rings;
     }
     static Point3D Sphere(double latitude,double longitude)
     {
         double lat=latitude*Math.PI/180,lon=longitude*Math.PI/180;return new(Math.Cos(lat)*Math.Sin(lon),Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon));
     }
-    static MeshGeometry3D Build(Country country)
+    static MeshGeometry3D Build(List<Point3D[]> rings)
     {
         var mesh=new MeshGeometry3D();
-        foreach(var ring in country.Rings)
+        foreach(var ring in rings)
         {
             int first=mesh.Positions.Count;
             for(int i=0;i<ring.Length;i++)

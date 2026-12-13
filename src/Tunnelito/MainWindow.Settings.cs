@@ -17,11 +17,12 @@ public partial class MainWindow
         catch(Exception ex){SharedConnectionMessage.Text=ex.Message;}
     }
     public int UpdatePage=>currentPage;
-    public int UpdateSection=>AdvancedHost.Visibility==Visibility.Visible?AdvancedSection.SelectedIndex:-1;
+    public int UpdateSection=>AdvancedHost.Visibility==Visibility.Visible && AdvancedSection.SelectedIndex>=0 ? Array.IndexOf(new[]{1,2,3,4,5,6,8},AdvancedTabs[AdvancedSection.SelectedIndex]) : -1;
     public void RestoreUpdateView(UpdateResume state)
     {
         SelectPage(Math.Clamp(state.Page,0,4));
-        if(state.Section>=0&&state.Section<AdvancedTabs.Length)ShowAdvanced(AdvancedTabs[state.Section]);
+        int[] persistedTabs=[1,2,3,4,5,6,8];
+        if(state.Section>=0&&state.Section<persistedTabs.Length && AdvancedTabs.Contains(persistedTabs[state.Section]))ShowAdvanced(persistedTabs[state.Section]);
         if(state.Draft.TryGetValue("SharedTun",out var tun))SharedTun.IsChecked=bool.Parse(tun);
         if(state.Draft.TryGetValue("SharedSystemProxy",out var proxy))SharedSystemProxy.IsChecked=bool.Parse(proxy);
         if(state.Draft.TryGetValue("SharedPort",out var port))SharedPort.Text=port;
@@ -57,12 +58,13 @@ public partial class MainWindow
         }
         catch(Exception ex){ZapretStrategyMessage.Text=ex.Message;}
     }
-    static readonly int[] AdvancedTabs=[1,2,3,4,5,6,8];
+    static readonly int[] AdvancedTabs=BuildEdition.Developer ? [1,2,3,4,5,6,8] : [1,6];
     bool syncingSection;
     void SyncModernSection(int tab)
     {
         if(AdvancedHost.Visibility!=Visibility.Visible)return;
         if(tab==0||tab==7){SelectPage(tab==0?0:4);return;}
+        if(!AdvancedTabs.Contains(tab)){backend.ModernOpen(1);return;}
         syncingSection=true;try{AdvancedSection.SelectedIndex=Array.IndexOf(AdvancedTabs,tab);}finally{syncingSection=false;}
         Dispatcher.BeginInvoke(()=>{if(AdvancedHost.Visibility==Visibility.Visible)backend.ModernRestyle();});
     }

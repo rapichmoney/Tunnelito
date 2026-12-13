@@ -22,6 +22,13 @@ public static class UserData
         using var mutex=new Mutex(false,@"Local\Tunnelito.Migration."+System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
         try{try{mutex.WaitOne();}catch(AbandonedMutexException){}Migrate(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));}finally{mutex.ReleaseMutex();}
     }
+    // Read each side independently. An explicitly empty shared list must not revive deleted profile rules.
+    static JsonArray ProjectProfileRoutes(string folder)
+    {
+        var store = new Store(folder);
+        SharedRouting.Migrate(store);
+        return System.Text.Json.JsonSerializer.SerializeToNode(store.Settings.SharedQuickRoutes)!.AsArray();
+    }
     public static bool Migrate(string localRoot)
     {
         string old=Path.Combine(localRoot,LegacyCompatibility.Name),target=Path.Combine(localRoot,"Tunnelito");
@@ -34,12 +41,25 @@ public static class UserData
         foreach(string path in Directory.EnumerateFiles(old,"*.json"))
         {var text=File.ReadAllText(path);_ = JsonNode.Parse(text);File.Copy(path,Path.Combine(backup,Path.GetFileName(path)));}
         JsonArray? addedProfiles=null;JsonObject? addedSettings=null;JsonObject? addedResume=null;
+        JsonArray? legacyProfileRoutes = null;
         string currentBackup=Path.Combine(backup,"current-data");
         if(Directory.Exists(target))
         {
             if(File.Exists(Path.Combine(target,"profiles.json")))addedProfiles=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"profiles.json"))) as JsonArray??throw new IOException("В новом каталоге повреждён список профилей.");
             if(File.Exists(Path.Combine(target,"settings.json")))addedSettings=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"settings.json"))) as JsonObject??throw new IOException("В новом каталоге повреждены настройки.");
             if(File.Exists(Path.Combine(target,"update-resume.json")))addedResume=JsonNode.Parse(File.ReadAllText(Path.Combine(target,"update-resume.json"))) as JsonObject;
+            // With mixed generations of data, the first non-null shared list would otherwise
+            // suppress the other side's profile rules when ModernPrepareData runs.
+            var oldSettingsPath = Path.Combine(old, "settings.json");
+            var oldShared = File.Exists(oldSettingsPath)
+                ? JsonNode.Parse(File.ReadAllText(oldSettingsPath))?["SharedQuickRoutes"] : null;
+            if (oldShared == null && addedSettings?["SharedQuickRoutes"] is JsonArray)
+                legacyProfileRoutes = ProjectProfileRoutes(old);
+            else if (oldShared is JsonArray && addedSettings?["SharedQuickRoutes"] == null && addedProfiles?.Count > 0)
+            {
+                addedSettings ??= new JsonObject();
+                addedSettings["SharedQuickRoutes"] = ProjectProfileRoutes(target);
+            }
             Directory.Move(target,currentBackup);
         }
         Directory.Move(old,target);
@@ -55,6 +75,7 @@ public static class UserData
             if(addedSettings!=null)
             {
                 string path=Path.Combine(target,"settings.json");var settings=File.Exists(path)?JsonNode.Parse(File.ReadAllText(path))!.AsObject():new JsonObject();
+                if (legacyProfileRoutes != null) settings["SharedQuickRoutes"] = legacyProfileRoutes;
                 foreach(string key in new[]{"Subscriptions","SubscriptionGroups","SharedQuickRoutes","HttpsExcludedDomains","ApprovedImportFiles","ApprovedImportKeys","ZapretApplications"})
                 {
                     if(addedSettings[key] is not JsonArray additions)continue;
@@ -62,7 +83,8 @@ public static class UserData
                     foreach(var item in additions)
                     {
                         string Identity(JsonNode? n)=>key=="Subscriptions"?JsonTools.Text(n?["Id"]):key=="SharedQuickRoutes"?JsonTools.Text(n?["Kind"])+"|"+JsonTools.Text(n?["Value"]):n?.ToJsonString()??"";
-                        if(!values.Any(n=>Identity(n)==Identity(item)))values.Add(item?.DeepClone());
+                        var comparison = key == "SharedQuickRoutes" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                        if (!values.Any(n => string.Equals(Identity(n), Identity(item), comparison))) values.Add(item?.DeepClone());
                     }
                 }
                 File.WriteAllText(path,settings.ToJsonString(JsonTools.Options));

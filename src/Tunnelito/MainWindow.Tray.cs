@@ -40,7 +40,7 @@ public partial class MainWindow
     void RefreshTrayStatus()
     {
         if(trayIcon==null)return;
-        string text="Tunnelito\nVPN: "+(vpn?"включён":"выключен")+" | zapret: "+(zapret?"включён":"выключен");
+        string text="Tunnelito\nVPN: "+(!vpn?"выключен":health.WaitingForNetwork?"ожидание сети":health.Unavailable?"нет ответа":"включён")+" | zapret: "+(zapret?"включён":"выключен");
         if(text==trayText)return;trayIcon.Text=text.Length>63?text[..63]:text;trayText=text;
     }
     void BuildTrayMenu()

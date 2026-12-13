@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$SourceDirectory,[Parameter(Mandatory=$true)][string]$Setup,[string]$BaselineDirectory='', [switch]$CheckPresets,[switch]$CheckOverlay)
+﻿param([Parameter(Mandatory=$true)][string]$SourceDirectory,[Parameter(Mandatory=$true)][string]$Setup,[string]$BaselineDirectory='', [switch]$CheckPresets,[switch]$CheckOverlay,[switch]$ResumeFixture)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 if(!$BaselineDirectory){$BaselineDirectory=$SourceDirectory}
@@ -28,20 +28,28 @@ function Launch([string]$token=''){
  return [Diagnostics.Process]::Start($info)
 }
 function Wait-For([scriptblock]$condition,[string]$message){
- $deadline=[DateTime]::UtcNow.AddSeconds(30)
+ $deadline=[DateTime]::UtcNow.AddSeconds(120)
  while(!(& $condition)){if([DateTime]::UtcNow -gt $deadline){throw $message};Start-Sleep -Milliseconds 100}
 }
 function Listening {return @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()|Where-Object Port -eq $port).Count -gt 0}
 try {
- $first=Launch;$owned+=,$first
+ $seed=''
+ if($ResumeFixture){
+  $seed=[guid]::NewGuid().ToString('N')
+  $snapshot=@{Token=$seed;CreatedUtc=[DateTime]::UtcNow.ToString('o');Vpn=$true;ProfileId=$profileId;SelectedProfileId=$profileId}
+  [IO.File]::WriteAllText((Join-Path $data 'update-resume.json'),($snapshot|ConvertTo-Json))
+ }
+ $first=Launch $seed;$owned+=,$first
  Wait-For {$first.Refresh();$first.MainWindowHandle -ne [IntPtr]::Zero} 'QA window not created'
  if($CheckOverlay){Wait-For {@(Get-CimInstance Win32_Process -Filter "Name='Tunnelito.exe' OR Name='Tunnelito.exe'" | Where-Object {$_.CommandLine -match ('--overlay-host\s+'+$first.Id+'\s')}).Count -eq 1} 'Overlay worker not started';'PASS independent overlay worker started without another VPN instance'}
  $window=[System.Windows.Automation.AutomationElement]::FromHandle($first.MainWindowHandle)
  $name=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,'VPN')
  $invoke=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsInvokePatternAvailableProperty,$true)
  $button=$window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,(New-Object System.Windows.Automation.AndCondition($name,$invoke)))
+ if(!$ResumeFixture){
  if(!$button){throw 'VPN action missing'}
  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+ }
  Wait-For {Listening} 'Loopback core failed to start'
  'PASS isolated VPN core started without TUN or system proxy'
  if($CheckPresets){

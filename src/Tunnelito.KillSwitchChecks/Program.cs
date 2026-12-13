@@ -36,7 +36,16 @@ static class Program
                 await Task.Delay(600);Native(UdpDrops(out uint drops));Check(blocked||drops>0,"Physical UDP is blocked by the test WFP filter");
             }
             var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();using(var local=new TcpClient()){await local.ConnectAsync(IPAddress.Loopback,((IPEndPoint)listener.LocalEndpoint).Port);using var accepted=await listener.AcceptTcpClientAsync();Check(local.Connected,"Localhost remains available while kill switch is active");}listener.Stop();
-            var start=new ProcessStartInfo("powershell.exe"){UseShellExecute=false,CreateNoWindow=true};start.ArgumentList.Add("-NoProfile");start.ArgumentList.Add("-Command");start.ArgumentList.Add("$c=New-Object Net.Sockets.TcpClient;$c.Connect('1.1.1.1',443);$c.Dispose();exit 0");using(var other=Process.Start(start)!){await other.WaitForExitAsync();Check(other.ExitCode==0,"Unrelated processes retain internet during isolated test");}
+            var start = new ProcessStartInfo("powershell.exe") { UseShellExecute=false, CreateNoWindow=true };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-NonInteractive");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add("$ErrorActionPreference='Stop'; $c=New-Object Net.Sockets.TcpClient; try { if (!$c.ConnectAsync('1.1.1.1',443).Wait(5000) -or !$c.Connected) {exit 2} } catch {exit 1} finally {$c.Dispose()}; exit 0");
+            using (var other = Process.Start(start)!)
+            {
+                await other.WaitForExitAsync();
+                Check(other.ExitCode==0,"Unrelated processes retain internet during isolated test");
+            }
             var tun=NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n=>n.OperationalStatus==OperationalStatus.Up&&n.Description.Contains("tun",StringComparison.OrdinalIgnoreCase));
             if(tun!=null){Native(Arm(executable,tun.Name,executable));Check(await Internet(false),"Traffic through active TUN remains allowed");Native(Arm(executable,"",executable));Check(!await Internet(),"Removing allowed TUN returns to fail-closed state");}
             Native(Release());armed=false;Check(await Internet(),"Explicit release restores connectivity");Console.WriteLine("COMPLETE kill switch isolated tests passed");return 0;

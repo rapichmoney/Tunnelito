@@ -26,9 +26,9 @@ public partial class MainWindow
         rulesPrevious.Click+=(_,_)=>{rulesPage--;RefreshRoutes();};rulesNext.Click+=(_,_)=>{rulesPage++;RefreshRoutes();};
         pages.Children.Add(rulesPrevious);pages.Children.Add(rulesPageLabel);pages.Children.Add(rulesNext);AppsPage.Children.Add(pages);
         var repair=new StackPanel{Margin=new Thickness(0,20,0,12)};
-        repair.Children.Add(new TextBlock{Text="Восстановление ядер",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)});
-        repair.Children.Add(new TextBlock{Text="Заново загрузить sing-box, Xray, mihomo и zapret в версиях из установщика Tunnelito. Старые загрузки ядер Tunnelito будут удалены после проверки. Профили, подписки и правила сохранятся.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
-        var button=new Button{Content="Переустановить ядра Tunnelito…",HorizontalAlignment=HorizontalAlignment.Left};repair.Children.Add(button);
+        repair.Children.Add(new TextBlock{Text=BuildEdition.Developer?"Восстановление ядер":"Восстановление компонентов",FontSize=18,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,8)});
+        repair.Children.Add(new TextBlock{Text=BuildEdition.Developer?"Заново загрузить sing-box, Xray, mihomo и zapret в версиях из установщика Tunnelito. Старые загрузки ядер Tunnelito будут удалены после проверки. Профили, подписки и правила сохранятся.":"Tunnelito заново скачает и проверит компоненты VPN и zapret. Профили, подписки и правила сохранятся.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+        var button=new Button{Content=BuildEdition.Developer?"Переустановить ядра Tunnelito…":"Восстановить компоненты…",HorizontalAlignment=HorizontalAlignment.Left};repair.Children.Add(button);
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)};repair.Children.Add(status);
         var updatesHeading=SettingsPage.Children.OfType<TextBlock>().FirstOrDefault(t=>t.Text=="Обновления");
         SettingsPage.Children.Insert(updatesHeading==null?SettingsPage.Children.Count:SettingsPage.Children.IndexOf(updatesHeading),repair);

@@ -20,7 +20,7 @@
    </Grid>
    <Grid x:Name="StandardContent" Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border BorderBrush="#24FFFFFF" BorderThickness="0,0,1,0" Background="#70101318" Padding="12,18,12,12"><DockPanel>
-     <Button DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Content="?    О программе" Click="Help"/>
+     <ContentControl DockPanel.Dock="Bottom" x:Name="AboutSlot" HorizontalContentAlignment="Stretch"/>
      <StackPanel x:Name="Navigation">
       <Button x:Name="HomeNav" Style="{StaticResource Nav}" Content="⌂    Главная" Tag="0" Click="Navigate"/>
       <Button Style="{StaticResource Nav}" Content="≡    Профили" Tag="1" Click="Navigate"/>
@@ -123,7 +123,7 @@
      <Border Grid.Row="1" BorderBrush="#42554B" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0"><TextBlock x:Name="Notice" Style="{StaticResource MutedText}"/></Border>
     </Grid>
    </Grid>
-   <Border Grid.Row="2" Background="#B00F1218" CornerRadius="0,0,12,12"><Grid Margin="22,0"><TextBlock x:Name="BuildVersion" FontSize="12" Foreground="#C9D1DE" VerticalAlignment="Center"/><TextBlock x:Name="MaterialLabel" Text="Белый ASCII · чёрный фон" FontSize="12" Foreground="#9098A6" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></Border>
+   <Border Grid.Row="2" Background="#B00F1218" CornerRadius="0,0,12,12"><Grid Margin="22,0"><TextBlock x:Name="MaterialLabel" Text="Белый ASCII · чёрный фон" FontSize="12" Foreground="#9098A6" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></Border>
   </Grid>
  </Border>
   <Grid x:Name="QuietOverlay" Visibility="Collapsed" Background="#08000000" WindowChrome.IsHitTestVisibleInChrome="True">

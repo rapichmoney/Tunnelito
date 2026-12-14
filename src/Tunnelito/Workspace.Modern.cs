@@ -111,7 +111,7 @@ public partial class Workspace
     public Profile? ModernProfile=>selected;
     public bool ModernBusy=>session.Busy||automationBusy||installingUpdate||closing;
     public bool ModernConnectionsVisible {get;set;}
-    public IReadOnlyList<ConnectionRow> ModernConnections=>connectionRows;
+    public IReadOnlyList<ConnectionRow> ModernConnections=>SnapshotCurrent ? connectionRows : Array.Empty<ConnectionRow>();
     public string ModernConnectionsStatus=>ConnectionsStatus.Text;
     public string ModernMessage=>ActionMessage.Text;
     public string ModernTcp=>TcpResult.Text;

@@ -21,9 +21,10 @@ public partial class MainWindow
             yield return new(r.Application,r.Application,r.ProcessPath,r.Host,r.Address,r.Network,port,r.CanEditApplication,r.CanEdit,r.Route,r.Rule,r.Destination,r.Id);
         }
     }
-    void RefreshConnections()
+    void RefreshConnections() => RenderConnections(false);
+    void RenderConnections(bool entering)
     {
-        if(ConnectionRows==null||connectionMenuOpen||Mouse.LeftButton==MouseButtonState.Pressed)return;ConnectionRows.Children.Clear();
+        if(ConnectionRows==null||connectionMenuOpen||(!entering && Mouse.LeftButton==MouseButtonState.Pressed))return;ConnectionRows.Children.Clear();
         string profile=backend.ModernSession.ActiveProfile?.Id??backend.ModernProfile?.Id??"";
         if(connectionProfile!=profile){selectedConnections.Clear();connectionProfile=profile;}
         var all=CoreConnections().ToList();

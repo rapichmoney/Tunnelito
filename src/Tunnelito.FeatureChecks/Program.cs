@@ -33,6 +33,32 @@ static class Program
                 var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);listener.Start();int port=((System.Net.IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
                 var store=new Store(folder);var profile=new Profile{Name="Test only",LocalPort=port,ProxyUri="http://127.0.0.1:"+port,Config=$"{{\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{port}}}],\"outbounds\":[{{\"type\":\"selector\",\"tag\":\"proxy\",\"outbounds\":[\"direct\"]}},{{\"type\":\"direct\",\"tag\":\"direct\"}}]}}"};store.Profiles.Add(profile);store.Settings.LastConnectedProfileId=profile.Id;store.Settings.Connection=new(false,false,port);store.Settings.SharedQuickRoutes=[];store.Settings.UiMode=mode;store.Settings.TrayEnabled=false;store.Settings.QuietMode=false;store.Settings.CheckComponentUpdates=false;store.Settings.InterfaceMotion=false;store.Settings.AsciiBackground=false;store.Save();
                 window=new MainWindow();window.Show();Pump();Check(!((TextBlock)window.FindName("Notice")).Text.Contains("Профили и настройки хранятся на этом компьютере"),mode+" footer has no default informational caption");var backend=(Workspace)typeof(MainWindow).GetField("backend",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+                var session=backend.ModernSession;
+                var proxyProperty=session.GetType().GetProperty("Proxy")!;
+                var activeProperty=session.GetType().GetProperty("ActiveProfile")!;
+                using var process=System.Diagnostics.Process.GetCurrentProcess();
+                var testProfile=new Profile {Core="Xray",Name="Connection fixture"};
+                File.WriteAllText(Path.Combine(folder,testProfile.Id+".runtime.json"),"{}");
+                try
+                {
+                    activeProperty.SetValue(session,testProfile);
+                    proxyProperty.SetValue(session,process);
+                    session.XrayConnections.Record("accepted tcp:preview.example:443 [in -> proxy]");
+                    Call(backend,"ConnectionSessionChanged");
+                    for(int i=0;i<60 && backend.ModernConnections.Count==0;i++) Pump(25);
+                    Check(!backend.ModernConnectionsVisible && backend.ModernConnections.Count==1,mode+" prefetch before navigation");
+                    Call(window,"SelectPage",4);
+                    Check(((Panel)window.FindName("ConnectionRows")).Children.Count==1,mode+" first render without timer tick");
+                }
+                finally
+                {
+                    proxyProperty.SetValue(session,null);
+                    activeProperty.SetValue(session,null);
+                    session.XrayConnections.Clear();
+                }
+                Check(backend.ModernConnections.Count==0,mode+" discard stopped session");
+                Call(window,"SelectPage",0);
+                Call(backend,"ConnectionSessionChanged");
                 var advanced=(ComboBox)window.FindName("AdvancedSection");
                 Check(advanced.Items.Count==(BuildEdition.Developer?7:2),mode+" edition limits advanced sections");
                 Check(advanced.Items.Cast<string>().Contains("JSON / YAML")==BuildEdition.Developer,mode+" raw editor follows edition");
@@ -42,27 +68,30 @@ static class Program
                 {
                     var navigation=(StackPanel)window.FindName("Navigation");
                     var navigationBlock=(StackPanel)navigation.Parent;
-                    Check(DockPanel.GetDock(navigationBlock)==Dock.Bottom&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="О программе"),"All sidebar navigation and settings share one bottom block");
+                    Check(DockPanel.GetDock(navigationBlock)==Dock.Bottom&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Name=="VersionButton"),"All sidebar navigation and settings share one bottom block");
                     Call(window,"ShowOrbitSettings",true);Pump();
                     var categories=(StackPanel)window.FindName("SettingsCategories");var categoryPage=(StackPanel)window.FindName("SettingsCategoryPage");
                     Check(categories.Children.Count>=8,"Settings uses task categories instead of an expanded control list");
                     var close=(Button)window.FindName("SettingsClose");var back=(Button)window.FindName("SettingsCategoryBack");
                     Check(close.Width>=44&&close.Height>=44&&close.ToolTip?.ToString()=="Закрыть настройки","Settings close has a labeled 44 pixel target");
                     Check(back.MinHeight>=44&&back.Content is Grid,"Settings back is a bordered button with an arrow");
+                    Check(!((FrameworkElement)window.FindName("OrbitBackdrop")).IsVisible,"Settings hide Orbit backdrop");
                     int captureIndex=0;
                     foreach(var category in categories.Children.OfType<Button>())
                     {
                         Check(category.IsVisible,"Settings category is visible before clicking");
-                        var direct = !BuildEdition.Developer && Tree<TextBlock>(category).Any(t=>t.Text=="Подключение");
+                        var title=Tree<TextBlock>(category).First().Text;
                         category.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(15);
-                        if (direct)
+                        if (title is "Подключение" or "DNS и профиль" or "Диагностика" or "Обновления")
                         {
-                            Check(((FrameworkElement)window.FindName("OrbitConnectionPage")).IsVisible &&
-                                !((FrameworkElement)window.FindName("OrbitSettingsDrawer")).IsHitTestVisible,
-                                "Public opens connection settings directly");
-                            ((Button)window.FindName("HomeNav")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                            Call(window,"ShowOrbitSettings",true);
+                            bool connection=title=="Подключение";
+                            var target=(FrameworkElement)window.FindName(connection?"OrbitConnectionPage":"AdvancedHost");
+                            var returnButton=(Button)window.FindName(connection?"ConnectionBack":"AdvancedBack");
+                            Check(target.IsVisible && returnButton.IsVisible && returnButton.Content.ToString()=="Назад к настройкам",
+                                "Direct settings page: "+title);
+                            returnButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                             Pump();
+                            Check(categories.IsVisible && !target.IsVisible,"Return from "+title);
                             continue;
                         }
                         Check(categoryPage.Children.Cast<UIElement>().Count(x=>x.Visibility==Visibility.Visible)==1,"A settings category shows exactly one page");
@@ -102,27 +131,58 @@ static class Program
                 Call(window,"RecordLatency",new ServerLatency(fast.Name,fast.Core,"qa","50 мс",50){ProfileId=fast.Id});
                 Call(window,"RefreshProfiles");var rows=(StackPanel)window.FindName("ProfileRows");
                 Check(Tree<TextBlock>(rows).Where(t=>t.Text is "Fast QA" or "Slow QA").Select(t=>t.Text).SequenceEqual(new[]{"Fast QA","Slow QA"}),mode+" profile list sorts by measured delay");
+                var single=new Profile{Name="Single QA",Core="sing-box",Config="{}"};
+                backend.ModernStore.Profiles.Add(single);
+                Call(window,"SelectPage",1);
+                Pump();
+                var ping=Tree<Button>(rows).Single(b=>b.Tag?.ToString()==single.Id && b.Content?.ToString()=="Пинг");
+                Check(ping.IsVisible && ping.IsEnabled,mode+" single probe button available");
+                ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for(int tick=0;tick<60 && ConnectionSnapshots.Get(backend.ModernStore,single)==null;tick++) Pump(25);
+                Pump();
+                Check(ConnectionSnapshots.Get(backend.ModernStore,single)!=null &&
+                    ConnectionSnapshots.Get(backend.ModernStore,fast)==null && ConnectionSnapshots.Get(backend.ModernStore,slow)==null &&
+                    backend.ModernProfile?.Id==profile.Id,mode+" single probe only updates requested server without switching");
+                Check(Tree<Button>(rows).Any(b=>b.Tag?.ToString()==single.Id && b.IsEnabled && b.Content?.ToString()=="Пинг"),mode+" single probe returns to idle");
+                backend.ModernStore.Profiles.Remove(single);
+                Call(window,"SelectPage",0);
                 if(mode=="orbit")
                 {
-                    Call(window,"RefreshOrbitTree");var tree=(StackPanel)window.FindName("OrbitServerTree");
+                    var tree=(StackPanel)window.FindName("OrbitServerTree");
+                    var search=(TextBox)window.FindName("OrbitServerSearch");
+                    var groupA=new Profile{Name="Probe A",SubscriptionGroup="Lab",Core="sing-box",Config="{}"};
+                    var groupB=new Profile{Name="Probe B",SubscriptionGroup="Lab",Core="sing-box",Config="{}"};
+                    backend.ModernStore.Profiles.Add(groupA);
+                    backend.ModernStore.Profiles.Add(groupB);
+                    search.Text="Probe A";
+                    var targets=(Profile[])Call(window,"GroupTargets","Lab")!;
+                    Check(targets.Select(p=>p.Id).ToHashSet().SetEquals(new[]{groupA.Id,groupB.Id}),"Group ping includes filtered members and excludes other groups");
+                    var box=(StackPanel)tree.Children[0];
+                    var strip=(DockPanel)box.Children[0];
+                    ((Button)strip.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(box.Children[1].Visibility==Visibility.Collapsed && ConnectionSnapshots.Get(backend.ModernStore,groupA)==null,"Arrow collapses without probing");
+                    ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(ConnectionSnapshots.Get(backend.ModernStore,groupA)!=null && ConnectionSnapshots.Get(backend.ModernStore,groupB)!=null && ConnectionSnapshots.Get(backend.ModernStore,fast)==null,"Group click checks only its servers");
+                    backend.ModernStore.Profiles.Remove(groupA);
+                    backend.ModernStore.Profiles.Remove(groupB);
+                    search.Clear();
+                    Call(window,"RefreshOrbitTree");
                     Check(Tree<Button>(tree).Where(b=>b.Tag?.ToString()==fast.Id||b.Tag?.ToString()==slow.Id).Select(b=>b.Tag?.ToString()).SequenceEqual(new[]{fast.Id,slow.Id}),"Orbit sidebar uses the same numeric delay order");
                 }
                 Check(backend.ModernProfile?.Id==profile.Id,mode+" latency sorting preserves the selected profile");
-                var aboutTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};bool aboutShown=false;
-                aboutTimer.Tick+=(_,_)=>
-                {
-                    var about=app.Windows.OfType<AboutWindow>().FirstOrDefault();if(about==null)return;aboutTimer.Stop();
-                    Check(about.Owner==window&&about.Background is System.Windows.Media.SolidColorBrush,mode+" About uses an owned themed window");
-                    Check(Tree<TextBlock>(about).Any(t=>t.Text=="Версия "+AppUpdates.CurrentVersion)&&Tree<Button>(about).Any(b=>b.Content?.ToString()=="Открыть папку данных"),mode+" About shows current version and data-folder action");
-                    Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord HTTPS")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains the service checks and their limits");
-                    if(Environment.GetEnvironmentVariable("TUNNELITO_QA_CAPTURE") is {Length:>0} folder)
-                    {
-                        Directory.CreateDirectory(folder);var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)about.ActualWidth,(int)about.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);bitmap.Render(about);
-                        var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));using(var file=File.Create(Path.Combine(folder,mode+"-about.png")))png.Save(file);
-                    }
-                    aboutShown=true;about.Close();
-                };
-                aboutTimer.Start();Call(window,"Help",window,new RoutedEventArgs());Check(aboutShown,mode+" About command opens the new dialog");
+                var versionButton=(Button)window.FindName("VersionButton");
+                Check(Tree<TextBlock>(versionButton).Any(t=>t.Text=="О программе") && Tree<TextBlock>(versionButton).Any(t=>t.Text==AppUpdates.CurrentVersion),mode+" unified sidebar entry");
+                versionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
+                var about=(Grid)window.FindName("ChangesOverlay");
+                Check(about.IsVisible && Tree<TextBlock>(about).Any(t=>t.Text=="Что нового") &&
+                    Tree<Button>(about).Any(b=>b.Content?.ToString()=="Открыть папку данных"),mode+" About shows changes and data-folder action");
+                Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord HTTPS")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains service checks");
+                ((Button)window.FindName("AboutUpdates")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
+                Check(!about.IsVisible && ((FrameworkElement)window.FindName("AdvancedHost")).IsVisible,mode+" About opens updates");
+                Call(window,"SelectPage",0);
                 var filter=(ComboBox)window.FindName("ProfileCoreFilter");
                 filter.SelectedIndex=2;Call(window,"RefreshProfiles");
                 Check(!Tree<TextBlock>(rows).Any(t=>t.Text is "Fast QA" or "Slow QA"),mode+" Xray filter hides sing-box profiles");

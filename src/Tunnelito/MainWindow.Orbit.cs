@@ -36,7 +36,7 @@ public partial class MainWindow
         bool onWelcome = OrbitWelcome.Visibility == Visibility.Visible && OrbitHome.Visibility == Visibility.Visible;
         bool visible = !onWelcome || welcomeMenuOpen;
         OrbitSidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        OrbitAddFirst.Visibility = onWelcome ? Visibility.Collapsed : Visibility.Visible;
+        OrbitAddFirst.Visibility = onWelcome || OrbitEmptyLibrary.Visibility != Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         WelcomeMenu.Visibility = onWelcome ? Visibility.Visible : Visibility.Collapsed;
         WelcomeMenuLabel.Text = welcomeMenuOpen ? "Скрыть меню" : "Меню";
         System.Windows.Automation.AutomationProperties.SetName(WelcomeMenu, WelcomeMenuLabel.Text);
@@ -115,6 +115,11 @@ public partial class MainWindow
     }
     void WelcomeFile(object sender, RoutedEventArgs e) => backend.ImportFromDisk();
     void OrbitSearchChanged(object sender,TextChangedEventArgs e){if(initialized&&!legacyUi)RefreshOrbitTree();}
+    string? probingGroup;
+    int groupCompleted, groupTotal;
+    Profile[] GroupTargets(string name) => backend.ModernStore.Profiles
+        .Where(p => IsOrbitServer(p) && OrbitGroup(p) == name).ToArray();
+
     void RefreshOrbitTree()
     {
         LoadConnectionSnapshots();
@@ -123,12 +128,57 @@ public partial class MainWindow
         {
             var box=new StackPanel{Margin=new Thickness(0,0,0,8)};OrbitServerTree.Children.Add(box);
             var body=new StackPanel{ClipToBounds=true};bool open=!orbitCollapsed.Contains(group.Key)||query.Length>0;body.Visibility=open?Visibility.Visible:Visibility.Collapsed;
-            var header=new Grid();header.ColumnDefinitions.Add(new(){Width=new GridLength(20)});header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-            var arrow=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,1 L5,5 L1,9"),Width=5,Height=9,Stretch=Stretch.Uniform,Stroke=new SolidColorBrush(Color.FromRgb(137,137,137)),StrokeThickness=1.3,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,RenderTransformOrigin=new Point(.5,.5),RenderTransform=new RotateTransform(open?90:0)};header.Children.Add(arrow);
-            var title=new TextBlock{Text=group.Key,FontSize=12,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(title,1);header.Children.Add(title);
-            var count=new TextBlock{Text=group.Count().ToString(),FontSize=11,Foreground=(Brush)FindResource("Muted"),VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(count,2);header.Children.Add(count);
-            var toggle=new Button{Content=header,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(10,9,10,9)};box.Children.Add(toggle);box.Children.Add(body);
-            toggle.Click+=(_,_)=>{bool expand=orbitCollapsed.Contains(group.Key);if(expand)orbitCollapsed.Remove(group.Key);else orbitCollapsed.Add(group.Key);body.Visibility=expand?Visibility.Visible:Visibility.Collapsed;((RotateTransform)arrow.RenderTransform).Angle=expand?90:0;};
+            var header=new Grid();header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+            var arrow=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1,1 L5,5 L1,9"),Width=5,Height=9,Stretch=Stretch.Uniform,Stroke=new SolidColorBrush(Color.FromRgb(137,137,137)),StrokeThickness=1.3,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,RenderTransformOrigin=new Point(.5,.5),RenderTransform=new RotateTransform(open?90:0)};
+            var title=new TextBlock{Text=group.Key,FontSize=12,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};header.Children.Add(title);
+            var count=new TextBlock{Text=group.Count().ToString(),FontSize=11,Foreground=(Brush)FindResource("Muted"),VerticalAlignment=VerticalAlignment.Center};Grid.SetColumn(count,1);header.Children.Add(count);
+            var strip = new DockPanel();
+            var toggle = new Button
+            {
+                Content = arrow, Style = (Style)FindResource("Plain"), Width = 32, MinWidth = 0,
+                Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center,
+                ToolTip = open ? "Свернуть группу" : "Раскрыть группу"
+            };
+            strip.Children.Add(toggle);
+            toggle.Click += (_, _) =>
+            {
+                bool expand = body.Visibility != Visibility.Visible;
+                if (expand) orbitCollapsed.Remove(group.Key); else orbitCollapsed.Add(group.Key);
+                body.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+                ((RotateTransform)arrow.RenderTransform).Angle = expand ? 90 : 0;
+                toggle.ToolTip = expand ? "Свернуть группу" : "Раскрыть группу";
+                if (expand) UiMotion.Enter(body, 4);
+            };
+            bool active = probingGroup == group.Key;
+            if (active)
+            {
+                count.Text = $"{groupCompleted}/{groupTotal}  ×";
+                count.Foreground = Brushes.LightCoral;
+            }
+            else count.Text = "Пинг · " + count.Text;
+            count.Margin = new Thickness(6,0,0,0);
+            var ping = new Button
+            {
+                Content = header, Style = (Style)FindResource("Plain"),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0,9,10,9),
+                ToolTip = active ? "Отменить проверку" : "Проверить все серверы группы «" + group.Key + "»",
+                IsEnabled = !snapshotBusy || active
+            };
+            System.Windows.Automation.AutomationProperties.SetName(ping, ping.ToolTip.ToString());
+            System.Windows.Automation.AutomationProperties.SetName(toggle, "Раскрыть или свернуть " + group.Key);
+            ping.Click += async (_, _) =>
+            {
+                if (snapshotBusy)
+                {
+                    if (probingGroup == group.Key) snapshotCancel?.Cancel();
+                    return;
+                }
+                orbitCollapsed.Remove(group.Key);
+                await RunProbe(GroupTargets(group.Key), group.Key);
+            };
+            strip.Children.Add(ping);
+            box.Children.Add(strip);
+            box.Children.Add(body);
             foreach(var profile in ServerLatencyOrder.Sort(group,latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))
             {
                 var row=new Grid();row.ColumnDefinitions.Add(new(){Width=new GridLength(32)});row.ColumnDefinitions.Add(new());row.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
@@ -188,14 +238,37 @@ public partial class MainWindow
     void ShowOrbitSettings(bool show)
     {
         if(legacyUi){if(show)SelectPage(3);return;}
-        if(show){LoadSharedConnection();LoadModernStartup();StartupPanel.Visibility=Visibility.Visible;SettingsPage.Visibility=Visibility.Visible;}
-        OrbitLayer(OrbitSettingsDrawer,show,18);
+        if(show){CancelPageExit();LoadSharedConnection();LoadModernStartup();StartupPanel.Visibility=Visibility.Visible;SettingsPage.Visibility=Visibility.Visible;}
+        if(OrbitHome.IsVisible && (show || OrbitSettingsDrawer.IsVisible)) PauseScene();
+        var drawer = OrbitSettingsDrawer;
+        if (!show && drawer.Visibility == Visibility.Collapsed) return;
+        drawer.IsHitTestVisible = show;
+        if (show) drawer.Visibility = Visibility.Visible;
+        UpdateOrbitPlayback();
+        var shift = drawer.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        drawer.RenderTransform = shift;
+        var from = shift.HasAnimatedProperties ? shift.X : show ? 24 : 0;
+        shift.X = show ? 0 : 24;
+        if (!OrbitMotion)
+        {
+            shift.BeginAnimation(TranslateTransform.XProperty,null);
+            if (!show) drawer.Visibility = Visibility.Collapsed;
+            UpdateOrbitPlayback();
+            return;
+        }
+        var slide = UiMotion.Curve(from,shift.X,show ? 220 : 155);
+        if (!show) slide.Completed += (_,_) =>
+        {
+            if (drawer.IsHitTestVisible) return;
+            drawer.Visibility = Visibility.Collapsed;
+            UpdateOrbitPlayback();
+        };
+        shift.BeginAnimation(TranslateTransform.XProperty,slide);
     }
     void OrbitOpenConnection(object sender,RoutedEventArgs e)
     {
-        ShowOrbitSettings(false);LoadSharedConnection();LoadZapretStrategies();OrbitHome.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Collapsed;OrbitLayer(OrbitConnectionPage,true);backend.ModernConnectionsVisible=false;UpdateOrbitPlayback();
+        CancelPageExit();ShowOrbitSettings(false);LoadSharedConnection();LoadZapretStrategies();OrbitHome.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Collapsed;OrbitLayer(OrbitConnectionPage,true);backend.ModernConnectionsVisible=false;UpdateOrbitPlayback();
     }
-    void OrbitOpenAutomation(object sender,RoutedEventArgs e){OrbitConnectionPage.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Visible;ShowAdvanced(4);}
     void OrbitBackgroundClick(object sender,RoutedEventArgs e)=>SetOrbitBackground(((Button)sender).Tag.ToString()!,true);
     void SetOrbitBackground(string value,bool save)
     {
@@ -203,7 +276,10 @@ public partial class MainWindow
         backend.ModernStore.Settings.OrbitBackground=value;OrbitScene.Scene=value is "earth" or "space"?value:"none";OrbitLayer(CityBackdrop,value=="ascii");CityMotionChoice.Visibility=value=="ascii"?Visibility.Visible:Visibility.Collapsed;
         MaterialLabel.Text=value switch{"earth"=>"Земля","space"=>"Космос","ascii"=>"ASCII-акулы",_=>"Чёрный фон"};if(save)Save();UpdateOrbitPlayback();
     }
-    void UpdateOrbitPlayback(){if(legacyUi)return;bool home=IsVisible&&WindowState!=WindowState.Minimized&&!quiet&&OrbitHome.Visibility==Visibility.Visible;bool animate=App.Motion&&home;OrbitScene.IsHitTestVisible=home;OrbitScene.AnimationEnabled=animate;CityBackdrop.AnimationEnabled=animate&&backend.ModernStore.Settings.AsciiBackground;}
+    void UpdateOrbitPlayback(){if(legacyUi)return;bool home=IsVisible&&WindowState!=WindowState.Minimized&&!quiet&&OrbitHome.Visibility==Visibility.Visible;bool clear=OrbitHome.Visibility==Visibility.Visible && OrbitSettingsDrawer.Visibility!=Visibility.Visible;
+        OrbitBackdrop.Visibility=clear?Visibility.Visible:Visibility.Hidden;
+        home=home&&clear;
+        bool animate=App.Motion&&home;OrbitScene.IsHitTestVisible=home;OrbitScene.AnimationEnabled=animate;CityBackdrop.AnimationEnabled=animate&&backend.ModernStore.Settings.AsciiBackground;}
     void OrbitConnectionLayout(object sender,SizeChangedEventArgs e){OrbitScene.ControlInset=Math.Max(240,e.NewSize.Height+54);OrbitScene.InvalidateVisual();}
     void OrbitModeTrackChanged(object sender,SizeChangedEventArgs e)=>PositionOrbitMode(!vpn?"off":backend.ModernSession.ActiveTransport.StartsWith("TUN",StringComparison.Ordinal)?"tun":"proxy");
     void PositionOrbitMode(string mode)

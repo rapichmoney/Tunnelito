@@ -1,0 +1,77 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Tunnelito;
+
+internal sealed class DesktopNotice : ThemedWindow
+{
+    internal static readonly Brush Accent = Make(117,199,147);
+    internal static readonly Brush Warning = Make(230,185,113);
+    internal static Brush Make(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r,g,b));
+        brush.Freeze();
+        return brush;
+    }
+
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
+
+    internal DesktopNotice(string heading, string message, Brush accent, Action open)
+    {
+        Title = "Tunnelito";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowActivated = false;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Background = Make(22,22,22);
+        Width = Math.Min(380, SystemParameters.WorkArea.Width - 32);
+        SizeToContent = SizeToContent.Height;
+        var panel = new DockPanel();
+        Content = new Border { BorderBrush = Make(60,60,60), BorderThickness = new Thickness(1),
+            Padding = new Thickness(16,12,10,14), Child = panel };
+        var close = new Button { Content = "×", FontSize = 21, Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center, Width = 34, Height = 34,
+            MinHeight = 0, MinWidth = 0, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Закрыть" };
+        System.Windows.Automation.AutomationProperties.SetName(close,"Закрыть уведомление");
+        close.Click += (_,_) => Close();
+        DockPanel.SetDock(close,Dock.Right);
+        panel.Children.Add(close);
+        var body = new StackPanel { Margin = new Thickness(0,0,10,0), Background = Brushes.Transparent,
+            Cursor = System.Windows.Input.Cursors.Hand };
+        panel.Children.Add(body);
+        body.Children.Add(new TextBlock { Text = "Tunnelito", Foreground = accent, FontWeight = FontWeights.SemiBold, FontSize = 13 });
+        body.Children.Add(new TextBlock { Text = heading, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, FontSize = 16, Margin = new Thickness(0,6,0,4) });
+        body.Children.Add(new TextBlock { Text = message, Foreground = Make(204,204,204), TextWrapping = TextWrapping.Wrap,
+            FontSize = 14, MaxHeight = 100, TextTrimming = TextTrimming.CharacterEllipsis });
+        body.MouseLeftButtonUp += (_,_) => { Close(); open(); };
+        SizeChanged += (_,_) =>
+        {
+            var area = SystemParameters.WorkArea;
+            Left = area.Right - ActualWidth - 16;
+            Top = area.Bottom - ActualHeight - 16;
+        };
+        timer.Tick += (_,_) => Close();
+        MouseEnter += (_,_) => timer.Stop();
+        MouseLeave += (_,_) => timer.Start();
+        Closed += (_,_) => timer.Stop();
+        Loaded += (_,_) => timer.Start();
+    }
+}
+
+public partial class MainWindow
+{
+    DesktopNotice? desktopNotice;
+    void NotifyDesktop(string heading, string message, Brush accent)
+    {
+        if (leaving) return;
+        desktopNotice?.Close();
+        var popup = new DesktopNotice(heading, message, accent, ShowFromTray);
+        desktopNotice = popup;
+        popup.Closed += (_,_) => desktopNotice = null;
+        popup.Show();
+    }
+}

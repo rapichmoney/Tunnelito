@@ -40,7 +40,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();Title=BuildEdition.DisplayName+" "+AppUpdates.CurrentVersion;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape && ChangesOverlay.IsVisible && ChangesOverlay.IsHitTestVisible && !quiet)
+            {
+                e.Handled = true;
+                CloseChanges();
+            }
+        };
         BuildVersion.Text = ChangesVersion.Text = AppUpdates.CurrentVersion;
+        System.Windows.Automation.AutomationProperties.SetName(VersionButton,"О программе Tunnelito "+BuildVersion.Text);
         InitializeTransitions();
         Width=Math.Min(legacyUi?1320:1380,SystemParameters.WorkArea.Width-32);Height=Math.Min(legacyUi?920:900,SystemParameters.WorkArea.Height-32);
         MinWidth=Math.Min(legacyUi?1040:1000,Width);MinHeight=Math.Min(legacyUi?740:680,Height);
@@ -65,7 +74,7 @@ public partial class MainWindow : Window
             foreach(var pair in new[]{("Page","#0C0C0C"),("Surface","#171717"),("Ink","#EEEEEE"),("Muted","#929292"),("Line","#353535"),("Accent","#DDDDDD"),("Selected","#303030"),("Action","#444444")})backend.Resources[pair.Item1]=new SolidColorBrush((Color)ColorConverter.ConvertFromString(pair.Item2));
         }
         backend.ModernSectionChanged+=SyncModernSection;
-        if(!BuildEdition.Developer) AdvancedAutomationButton.Visibility=Visibility.Collapsed;
+
         AdvancedSection.ItemsSource=BuildEdition.Developer ? new[]{"Профиль: подключение и TUN","JSON / YAML","Ядра","Маршруты и диагностика","Импорт из приложений","Обновления","Профили и подписки"} : new[]{"Подключение и DNS","Обновления"};
         var p=backend.ModernStore.Settings;ProfileSortChoice.SelectedIndex=p.ServerLatencyDescending?1:0;
         state.Motion=p.InterfaceMotion;state.Glass=p.GraphiteGlass;state.CityMotion=p.AsciiBackground;state.QuietMode=p.QuietMode;state.TrayEnabled=p.TrayEnabled;
@@ -74,7 +83,7 @@ public partial class MainWindow : Window
         ScopeChoice.ItemsSource=new[]{"Discord и правила zapret","Все подходящие подключения"};ScopeChoice.SelectedIndex=p.ZapretDiscordOnly?0:1;
         RulesFilter.ItemsSource=new[]{"Все правила","Приложения","Домены","IP / подсети"};RulesFilter.SelectedIndex=0;
         SizeChanged+=(_,_)=>WindowClip.Rect=new Rect(0,0,ActualWidth,ActualHeight);
-        InitializeQuietMode();App.Motion=state.Motion&&SystemParameters.ClientAreaAnimation;
+        InitializeQuietMode();App.Motion=state.Motion;
         InitializeOverlay();
         InitializeWindowDrops();
         InitializeWindowClipboard();
@@ -103,7 +112,7 @@ public partial class MainWindow : Window
                 else if (trayIcon?.Visible == true && notifiedVersion != backend.ModernUpdateVersion)
                 {
                     notifiedVersion = backend.ModernUpdateVersion;
-                    trayIcon.ShowBalloonTip(7000, "Доступна версия " + notifiedVersion, "Открой Tunnelito, чтобы обновиться или отложить установку.", System.Windows.Forms.ToolTipIcon.Info);
+                    NotifyDesktop("Доступна версия " + notifiedVersion, "Открой Tunnelito, чтобы обновиться сейчас или позже.", DesktopNotice.Accent);
                 }
             }
             if (IsVisible && WindowState != WindowState.Minimized) RefreshFromBackend();
@@ -115,7 +124,7 @@ public partial class MainWindow : Window
             }
             MonitorServer();
         };
-        Closed+=(_,_)=>{leaving=true;refresh.Stop();lifetime.Cancel();};
+        Closed+=(_,_)=>{leaving=true;desktopNotice?.Close();refresh.Stop();lifetime.Cancel();};
     }
     void Ready(object sender,RoutedEventArgs e)
     {
@@ -195,9 +204,10 @@ public partial class MainWindow : Window
         var root=JsonTools.Object(profile.Config);var outbounds=root["outbounds"] as System.Text.Json.Nodes.JsonArray??[];
         return outbounds.FirstOrDefault(o=>JsonTools.Text(o?[profile.Core=="Xray"?"protocol":"type"]) is not ("direct" or "freedom" or "block" or "blackhole" or "dns")&&JsonTools.Text(o?["tag"]).Length>0)?["tag"]?.ToString()??"proxy";
     }
-    void Navigate(object sender,RoutedEventArgs e){if(sender is Button b&&int.TryParse(b.Tag?.ToString(),out int i))SelectPage(i);}
+    void Navigate(object sender,RoutedEventArgs e){if(sender is Button b&&int.TryParse(b.Tag?.ToString(),out int i))NavigateWithMotion(i);}
     void SelectPage(int index)
     {
+        CancelPageExit();
         if(!legacyUi)
         {
             if(index==3){ShowOrbitSettings(true);return;}
@@ -206,9 +216,13 @@ public partial class MainWindow : Window
         }
         if(index==3)LoadSharedConnection();
         AdvancedHost.Visibility=Visibility.Collapsed;Scroller.Visibility=Visibility.Visible;
+        settingsDetail=false;
+        AdvancedBack.Content="Вернуться к панели";
+        AdvancedTitle.Text="Параметры профиля и программы";
+        ConnectionBack.Content="Вернуться к планете";
         currentPage=index;var pages=new[]{HomePage,ProfilesPage,AppsPage,SettingsPage,ConnectionsPage};for(int i=0;i<pages.Length;i++)pages[i].Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
         foreach(var b in Navigation.Children.OfType<Button>()){bool active=b.Tag?.ToString()==index.ToString();b.Background=new SolidColorBrush(active?Color.FromArgb(22,230,235,245):Colors.Transparent);b.BorderBrush=new SolidColorBrush(active?Color.FromArgb(35,230,235,245):Colors.Transparent);}
-        backend.ModernConnectionsVisible=index==4;Scroller.ScrollToTop();if(index==1)RefreshProfiles();if(index==4)RefreshConnections();UpdateOrbitPlayback();
+        backend.ModernConnectionsVisible=index==4;Scroller.ScrollToTop();if(index==1)RefreshProfiles();if(index==4)RenderConnections(entering:true);UpdateOrbitPlayback();
     }
     void ServerChanged(object sender,SelectionChangedEventArgs e)
     {
@@ -244,39 +258,98 @@ public partial class MainWindow : Window
         if(ProfileRows==null)return;LoadConnectionSnapshots();ProfileRows.Children.Clear();string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
         foreach(var profile in ServerLatencyOrder.Sort(backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group).Where(p=>ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()),latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))
         {
-            var row=new Grid{Margin=new Thickness(0,0,0,12)};row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new(){Width=new GridLength(160)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});
-            var text=new StackPanel{Margin=new Thickness(0,0,12,0),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details};text.MouseLeftButtonUp+=(_,_)=>{var report=ConnectionSnapshots.Get(backend.ModernStore,profile);if(report!=null)MessageBox.Show(this,report.Details,"Проверка подключения",MessageBoxButton.OK,MessageBoxImage.Information);};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · "+latencyResults.GetValueOrDefault(profile.Id,"HTTPS не проверен"),FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
-            var change=new Button{Content="Настроить",Margin=new Thickness(0,0,10,0)};change.Click+=(_,_)=>{if(backend.ModernSelect(profile))ShowAdvanced(1);};Grid.SetColumn(change,1);if(BuildEdition.Developer)row.Children.Add(change);
-            var pick=new Button{Content=backend.ModernProfile?.Id==profile.Id?"Выбран":"Выбрать"};pick.Click+=(_,_)=>{try{backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);backend.ModernSelect(profile);RefreshFromBackend();RefreshProfiles();}catch(Exception ex){Toast(ex.Message);}};Grid.SetColumn(pick,2);row.Children.Add(pick);ProfileRows.Children.Add(row);
+            var row=new Grid{Margin=new Thickness(0,0,0,12)};row.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});if(BuildEdition.Developer)row.ColumnDefinitions.Add(new(){Width=new GridLength(130)});row.ColumnDefinitions.Add(new(){Width=new GridLength(110)});
+            var text=new StackPanel{Margin=new Thickness(0,0,12,0),ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details};text.MouseLeftButtonUp+=(_,_)=>{var report=ConnectionSnapshots.Get(backend.ModernStore,profile);if(report!=null)MessageBox.Show(this,report.Details,"Проверка подключения",MessageBoxButton.OK,MessageBoxImage.Information);};text.Children.Add(new TextBlock{Text=profile.Name,FontSize=16,TextTrimming=TextTrimming.CharacterEllipsis});text.Children.Add(new TextBlock{Text=profile.Core+" · "+(profile.SubscriptionGroup.Length>0?profile.SubscriptionGroup:"Без группы")+" · "+latencyResults.GetValueOrDefault(profile.Id,"HTTPS не проверен"),TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,5,0,0)});row.Children.Add(text);
+            var change=new Button{Content="Настроить",Margin=new Thickness(0,0,10,0)};change.Click+=(_,_)=>{if(backend.ModernSelect(profile))ShowAdvanced(1);};Grid.SetColumn(change,2);if(BuildEdition.Developer)row.Children.Add(change);
+
+            if (profile.Core!="zapret")
+            {
+                bool active=probingProfileId==profile.Id;
+                var ping=new Button
+                {
+                    Content=active?"Отменить":"Пинг",
+                    ToolTip=active?"Отменить проверку":"Проверить HTTPS через этот сервер",
+                    Tag=profile.Id, Margin=new Thickness(0,0,10,0),
+                    IsEnabled=!snapshotBusy || active
+                };
+                System.Windows.Automation.AutomationProperties.SetName(ping,(active?"Отменить проверку ":"Пинг ")+profile.Name);
+                ping.Click+=async (_,_)=>
+                {
+                    if (snapshotBusy)
+                    {
+                        if (probingProfileId==profile.Id) snapshotCancel?.Cancel();
+                        return;
+                    }
+                    await RunProbe([profile],null,profile.Id);
+                };
+                Grid.SetColumn(ping,1);
+                row.Children.Add(ping);
+            }
+            var pick=new Button{Content=backend.ModernProfile?.Id==profile.Id?"Выбран":"Выбрать"};pick.Click+=(_,_)=>{try{backend.ModernAuto(false,backend.ModernStore.Settings.AutoZapret);backend.ModernSelect(profile);RefreshFromBackend();RefreshProfiles();}catch(Exception ex){Toast(ex.Message);}};Grid.SetColumn(pick,row.ColumnDefinitions.Count-1);row.Children.Add(pick);ProfileRows.Children.Add(row);
         }
     }
     bool snapshotBusy;
+    string? probingProfileId;
     CancellationTokenSource? snapshotCancel;
     void SnapshotButtonState(bool running,bool finished=false)
     {
         ProfileProbeButton.Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#733A3A":finished?"#28523B":"#293E50"));
         ProfileProbeButton.BorderBrush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#AE6767":finished?"#528368":"#4B697E"));
         ProfileProbeButton.Content=running?"Отменить проверку":finished?"Проверка завершена":"Проверить подключения";
+        OrbitPingAll.Content=running?"Отменить проверку":"Проверить все серверы";
         OrbitPingAll.ToolTip=running?"Отменить проверку":"Проверить HTTPS через все серверы";
     }
     async void ProbeServers(object sender,RoutedEventArgs e)
     {
         if(snapshotBusy){snapshotCancel?.Cancel();return;}
-        snapshotBusy=true;snapshotCancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);SnapshotButtonState(true);bool finished=false;
         string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
         var profiles=backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>ReferenceEquals(sender,OrbitPingAll)||((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
+        await RunProbe(profiles, null);
+    }
+
+    async Task RunProbe(Profile[] profiles, string? groupName, string? profileId=null)
+    {
+        if (snapshotBusy || leaving) return;
+        snapshotBusy = true;
+        probingGroup = groupName;
+        probingProfileId = profileId;
+        groupCompleted = 0;
+        groupTotal = profiles.Length;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        snapshotCancel = cancel;
+        bool finished = false;
         try
         {
-            await ServerPicker.MeasureProfiles(backend.ModernStore,profiles,r=>Dispatcher.Invoke(()=>
+            SnapshotButtonState(true);
+            if (currentPage==1) RefreshProfiles();
+            if (!legacyUi) RefreshOrbitTree();
+            IEnumerable<Profile[]> batches = groupName == null || profiles.Length == 0
+                ? new[] { profiles } : profiles.Chunk(256);
+            foreach (var batch in batches)
             {
-                LoadConnectionSnapshots();RefreshProfiles();if(!legacyUi)RefreshOrbitTree();
-                Toast(r.Profile.Name+": "+r.Result);
-            }),snapshotCancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
+                await ServerPicker.MeasureProfiles(backend.ModernStore, batch, r => Dispatcher.Invoke(() =>
+                {
+                    groupCompleted++;
+                    RefreshProfiles();
+                    if (!legacyUi) RefreshOrbitTree();
+                    Toast(r.Profile.Name+": "+r.Result);
+                }), cancel.Token);
+            }
             finished=true;Toast("");
         }
         catch(OperationCanceledException){Toast("Проверка отменена");}
         catch(Exception ex){Toast(ex.Message);}
-        finally{snapshotBusy=false;snapshotCancel.Dispose();snapshotCancel=null;SnapshotButtonState(false,finished);}
+        finally
+        {
+            snapshotBusy = false;
+            probingGroup = null;
+            probingProfileId = null;
+            snapshotCancel = null;
+            SnapshotButtonState(false, finished && profileId==null);
+            if (!leaving && currentPage==1) RefreshProfiles();
+            if (!legacyUi && !leaving) RefreshOrbitTree();
+        }
     }
     void LoadConnectionSnapshots()
     {
@@ -304,9 +377,9 @@ public partial class MainWindow : Window
     void EditGroups(object sender,RoutedEventArgs e)=>backend.ModernGroups();
     void AddApplication(object sender,RoutedEventArgs e)=>OpenRuleEditor(null,"process_path");
     void SettingsChanged(object sender,RoutedEventArgs e){if(!initialized||loadingUi)return;try{backend.ModernAuto(AutoServer.IsChecked==true,AutoStrategy.IsChecked==true);}catch(Exception ex){Toast(ex.Message);}}
-    void MotionChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.Motion=MotionChoice.IsChecked==true;App.Motion=state.Motion&&SystemParameters.ClientAreaAnimation;BrandTitle.AnimationEnabled=App.Motion;UpdateOrbitPlayback();Save();}
+    void MotionChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.Motion=MotionChoice.IsChecked==true;App.Motion=state.Motion;BrandTitle.AnimationEnabled=App.Motion;UpdateCityMotion();Save();}
     void CityMotionChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.CityMotion=CityMotionChoice.IsChecked==true;UpdateCityMotion();Save();}
-    void UpdateCityMotion(){if(!legacyUi){UpdateOrbitPlayback();return;}CityBackdrop.AnimationEnabled=IsVisible&&WindowState!=WindowState.Minimized&&state.CityMotion&&SystemParameters.ClientAreaAnimation;}
+    void UpdateCityMotion(){if(!legacyUi){UpdateOrbitPlayback();return;}CityBackdrop.AnimationEnabled=IsVisible&&WindowState!=WindowState.Minimized&&state.CityMotion&&App.Motion;}
     void GlassChanged(object sender,RoutedEventArgs e){if(!initialized)return;state.Glass=GlassChoice.IsChecked==true;ApplyGlass();Save();}
     void ApplyGlass()
     {
@@ -320,7 +393,7 @@ public partial class MainWindow : Window
     void OpenSettings(object sender,RoutedEventArgs e)=>SelectPage(3);
     void ShowAdvanced(int tab)
     {
-        if(!legacyUi){ShowOrbitSettings(false);OrbitConnectionPage.Visibility=Visibility.Collapsed;OrbitHome.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Visible;UpdateOrbitPlayback();}
+        CancelPageExit();if(!legacyUi){ShowOrbitSettings(false);OrbitConnectionPage.Visibility=Visibility.Collapsed;OrbitHome.Visibility=Visibility.Collapsed;OrbitContentArea.Visibility=Visibility.Visible;UpdateOrbitPlayback();}
         WakeQuietMode();Scroller.Visibility=Visibility.Collapsed;AdvancedHost.Visibility=Visibility.Visible;
         if(!AdvancedTabs.Contains(tab))tab=1;
         var index=Array.IndexOf(AdvancedTabs,tab);AdvancedSection.SelectedIndex=index>=0?index:0;backend.ModernOpen(tab);backend.ModernRestyle();
@@ -331,7 +404,13 @@ public partial class MainWindow : Window
         SelectPage(3);LoadModernStartup();StartupPanel.Visibility=Visibility.Visible;StartupPanel.BringIntoView();
     }
     void OpenUpdates(object sender,RoutedEventArgs e)=>ShowAdvanced(6);
-    void BackToPanel(object sender,RoutedEventArgs e){SelectPage(currentPage);RefreshFromBackend();}
+    void BackToPanel(object sender,RoutedEventArgs e)
+    {
+        bool returnToSettings = settingsDetail;
+        SelectPage(currentPage);
+        RefreshFromBackend();
+        if (returnToSettings) ShowOrbitSettings(true);
+    }
     async void ApplyRules(object sender,RoutedEventArgs e){try{await backend.ModernApplyRoutes();if(backend.ModernProfile!=null)pendingRules.Remove(backend.ModernSession.ActiveProfile?.Id??backend.ModernProfile.Id);Toast("Правила применены.");}catch(Exception ex){Toast(ex.Message);}}
     void Toast(string text){Notice.Text=ProgramJournal.Clean(text);}
     void Save()
@@ -339,7 +418,7 @@ public partial class MainWindow : Window
         var p=backend.ModernStore.Settings;p.InterfaceMotion=state.Motion;p.AsciiBackground=state.CityMotion;p.GraphiteGlass=state.Glass;p.QuietMode=state.QuietMode;p.TrayEnabled=state.TrayEnabled;
         try{backend.ModernStore.Save();}catch(Exception ex){Toast(ex.Message);}
     }
-    void Help(object sender,RoutedEventArgs e)=>new AboutWindow(backend.ModernStore.Folder){Owner=this}.ShowDialog();
+
     void Minimize(object sender,RoutedEventArgs e)=>HideToTray();
     void Maximize(object sender,RoutedEventArgs e)=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;
     void ClosePreview(object sender,RoutedEventArgs e)=>Close();

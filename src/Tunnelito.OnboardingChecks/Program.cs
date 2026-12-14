@@ -518,6 +518,35 @@ static class Program
             using var stream = File.Create(Path.Combine(output, "first10-" + name + ".png"));
             png.Save(stream);
         }
+
+        async Task FollowTransition(Button button, string target)
+        {
+            var view = Find<FrameworkElement>(target);
+            var samples = new HashSet<double>();
+            var frames = new List<long>();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            void Sample(object? sender, EventArgs e)
+            {
+                frames.Add(elapsed.ElapsedMilliseconds);
+                if (view.IsVisible && view.Opacity > 0 && view.Opacity < 1)
+                    samples.Add(Math.Round(view.Opacity, 4));
+            }
+            CompositionTarget.Rendering += Sample;
+            try
+            {
+                Click(button);
+                if (Environment.GetCommandLineArgs().Contains("--reduced-motion"))
+                {
+                    Assert(view.IsVisible && view.Opacity == 1, "Reduced motion navigation delayed");
+                    return;
+                }
+                for (int i = 0; i < 80 && (!view.IsVisible || view.Opacity < 1 || samples.Count == 0); i++) await Task.Delay(25);
+                Console.WriteLine("Frame times ms " + string.Join(",", frames));
+                Console.WriteLine($"Motion {target}: {samples.Count} intermediate opacity values, Windows animation={SystemParameters.ClientAreaAnimation}");
+                Assert(view.IsVisible && view.Opacity == 1 && samples.Count >= 2, "Missing transition frames " + target);
+            }
+            finally { CompositionTarget.Rendering -= Sample; }
+        }
         void CheckHome()
         {
             Visible("OrbitWelcome", !configured);
@@ -537,11 +566,39 @@ static class Program
 
         if (Environment.GetCommandLineArgs().Contains("--update-dialog"))
         {
+            void SaveNotice(Window popup, string name)
+            {
+                popup.UpdateLayout();
+                var root = (FrameworkElement)popup.Content;
+                var bitmap = new RenderTargetBitmap((int)popup.ActualWidth, (int)popup.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                var drawing = new DrawingVisual();
+                using (var dc = drawing.RenderOpen())
+                {
+                    var rect = new Rect(0,0,popup.ActualWidth,popup.ActualHeight);
+                    dc.DrawRectangle(popup.Background,null,rect);
+                    dc.DrawRectangle(new VisualBrush(root),null,new Rect(root.TranslatePoint(new Point(),popup),root.RenderSize));
+                }
+                bitmap.Render(drawing);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output,name+".png"));
+                encoder.Save(stream);
+            }
             var host = (Workspace)Find<ContentControl>("BackendHost").Content;
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var notify = typeof(MainWindow).GetMethod("NotifyDesktop",flags)!;
+            notify.Invoke(window,new object[]{"Доступна версия 2.0.0","Открой Tunnelito, чтобы обновиться сейчас или позже.",new SolidColorBrush(Color.FromRgb(117,199,147))});
+            await Task.Delay(650);
+            var toast = Application.Current.Windows.OfType<Window>().Single(w => w.GetType().Name == "DesktopNotice");
+            Assert(!toast.ShowActivated && !toast.ShowInTaskbar,"Notification steals focus");
+            SaveNotice(toast,"desktop-notice");
+            var close = ((DockPanel)((Border)toast.Content).Child).Children.OfType<Button>().Single();
+            Click(close);
+            Assert(!toast.IsVisible,"Notification did not close");
+            Console.WriteLine("PASS themed desktop notification");
             var field = typeof(Workspace).GetField("appRelease", flags)!;
             var canOffer = typeof(Workspace).GetProperty("CanOfferUpdate", flags)!;
-            var mock = new AppRelease(AppUpdates.DefaultRepository, "2.0.0", "Tunnelito", "Проверка уведомления", "",
+            var mock = new AppRelease(AppUpdates.DefaultRepository, "2.0.0", "Tunnelito", "Теперь можно проверить серверы одной группы. Нажми на её название в списке слева.", "",
                 new UpdateFile("test.exe", "https://example.invalid", 1, ""), true);
             field.SetValue(host, mock);
             Assert((bool)canOffer.GetValue(host)!, "No offer");
@@ -550,6 +607,7 @@ static class Program
             {
                 var dialog = window.OwnedWindows.OfType<AppUpdateConsentWindow>().SingleOrDefault();
                 if (dialog == null) return;
+                SaveNotice(dialog,"update-notice");
                 var actions = ((DockPanel)dialog.Content).Children.OfType<StackPanel>().Single();
                 shown = actions.Children.OfType<Button>().Any(b => Equals(b.Content, "Обновить"));
                 Click(actions.Children.OfType<Button>().Single(b => Equals(b.Content, "Позже")));
@@ -560,6 +618,35 @@ static class Program
             Assert((bool)canOffer.GetValue(host)!, "New release was suppressed");
             field.SetValue(host, null);
             Console.WriteLine("PASS update prompt, defer, newer version");
+        }
+        if (Environment.GetCommandLineArgs().Contains("--wire"))
+        {
+            var glyph = new RouteMark { Width = 96, Height = 96, HorizontalAlignment=HorizontalAlignment.Left, VerticalAlignment=VerticalAlignment.Top };
+            var test = new Window { Content = glyph, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, Owner = window };
+            test.Show();
+            glyph.SetState(true, false);
+            await Task.Delay(150);
+            glyph.SetState(false, true);
+            await Task.Delay(850);
+            var bitmap = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+                context.DrawRectangle(new VisualBrush(glyph) { ViewboxUnits=BrushMappingMode.Absolute, Viewbox=new Rect(0,0,96,96) }, null, new Rect(0,0,96,96));
+            bitmap.Render(drawing);
+
+            var pixels = new byte[96 * 96 * 4];
+            bitmap.CopyPixels(pixels, 384, 0);
+            foreach (var (x,y) in new[] { (15,69), (48,48), (81,27) })
+            {
+                int i = 4 * (y * 96 + x);
+                Assert(pixels[i+1] > pixels[i+2] + 45, "Route mark is not green");
+            }
+            var encoding = new PngBitmapEncoder();
+            encoding.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(Path.Combine(output, "wire.png"))) encoding.Save(stream);
+            glyph.SetState(false, false);
+            test.Close();
+            Console.WriteLine("PASS both nodes and connecting wire green");
         }
         var versionButton = Find<Button>("VersionButton");
         var overlay = Find<Grid>("ChangesOverlay");
@@ -601,7 +688,11 @@ static class Program
                 {
                     var nav=Find<StackPanel>("Navigation");
                     var bottom=(StackPanel)nav.Parent;
-                    foreach(var b in nav.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>()))
+                    var tools = Find<StackPanel>("OrbitServerTools");
+                    Assert(!tools.Children.OfType<Button>().Any(),"Action above server list");
+                    var actions = new[]{"SidebarPaste","SidebarAdd","OrbitAutoChoice","OrbitPingAll"}.Select(Find<Button>).ToArray();
+                    Assert(actions.All(b=>bottom.IsAncestorOf(b) && b.IsVisible),"Server actions outside bottom menu");
+                    foreach(var b in nav.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>()).Concat(actions).Where(b=>b.IsVisible))
                     {
                         var center=b.TranslatePoint(new Point(b.ActualWidth/2,b.ActualHeight/2),window);
                         var hit=window.InputHitTest(center) as DependencyObject;
@@ -639,7 +730,7 @@ static class Program
             Capture("menu");
         }
         var profiles = Find<StackPanel>("Navigation").Children.OfType<Button>().Single(b => b.Tag?.ToString() == "1");
-        Click(profiles);
+        await FollowTransition(profiles,"ProfilesPage");
         Visible("ProfilesPage");
         Visible("Navigation");
         var rows = Find<StackPanel>("ProfileRows");
@@ -655,7 +746,7 @@ static class Program
         }
         await Task.Delay(350);
         Capture(scenario + "-profiles");
-        Click(Find<Button>("HomeNav"));
+        await FollowTransition(Find<Button>("HomeNav"),"OrbitHome");
         Visible("OrbitHome");
         if (!configured) Click(Find<Button>("WelcomeMenu"));
         Click(Find<Button>("OrbitSettingsButton"));
@@ -694,6 +785,9 @@ static class Program
             Assert(new Store(workspace.ModernStore.Folder).Settings.BackupProfileId == "", "Cannot disable failover");
         }
         Click(Find<Button>("SettingsClose"));
+        var drawer = Find<FrameworkElement>("OrbitSettingsDrawer");
+        Assert(!drawer.IsHitTestVisible, "Closing settings should release input immediately");
+        for (int i = 0; i < 30 && drawer.IsVisible; i++) await Task.Delay(25);
         await Task.Delay(400);
         Visible("OrbitSettingsDrawer", false);
         CheckHome();
@@ -711,9 +805,9 @@ static class Program
         await Task.Delay(750);
         Assert(Find<TextBlock>("OrbitSelectedName").Text == profile.Name, "Selected server did not refresh");
         Assert(Find<StackPanel>("OrbitServerTree").Children.Count == 1, "Starter group leaked into sidebar");
-        Click(profiles);
+        await FollowTransition(profiles,"ProfilesPage");
         Assert(rows.Children.Count == 1, "Starter row leaked into profiles");
-        Click(Find<Button>("HomeNav"));
+        await FollowTransition(Find<Button>("HomeNav"),"OrbitHome");
         Assert(backend.ModernSelect(original), "Cannot reset test selection");
         backend.ModernStore.Profiles.Remove(profile);
         await Task.Delay(750);

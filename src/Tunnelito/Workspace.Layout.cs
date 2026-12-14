@@ -16,12 +16,12 @@ public partial class Workspace
     {
         var previous = button.Tag;
         button.Tag = connected;
-        if (previous is bool old && old != connected && SystemParameters.ClientAreaAnimation)
+        if (previous is bool old && old != connected && App.Motion)
             button.BeginAnimation(OpacityProperty, new DoubleAnimation(0.55, 1, TimeSpan.FromMilliseconds(180)));
     }
     void DetailsExpanded(object sender, RoutedEventArgs e)
     {
-        if (!SystemParameters.ClientAreaAnimation || e.OriginalSource is not Expander expander) return;
+        if (!App.Motion || e.OriginalSource is not Expander expander) return;
         if (expander.Template.FindName("Details", expander) is FrameworkElement content)
             content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
     }
@@ -31,7 +31,7 @@ public partial class Workspace
         ShowLog.IsChecked = Tabs.SelectedIndex == 0;
         UpdateLogLayout();
         if (Tabs.SelectedItem is TabItem tab && PageTitle != null) PageTitle.Text = tab.Header?.ToString() ?? "Tunnelito";
-        if (SystemParameters.ClientAreaAnimation)
+        if (App.Motion)
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (Tabs.Template.FindName("PART_SelectedContentHost", Tabs) is not FrameworkElement host) return;

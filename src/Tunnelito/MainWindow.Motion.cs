@@ -7,7 +7,7 @@ namespace Tunnelito;
 
 internal static class UiMotion
 {
-    internal static bool Enabled => App.Motion && SystemParameters.ClientAreaAnimation;
+    internal static bool Enabled => App.Motion;
 
     internal static DoubleAnimation Curve(double from, double to, int ms) =>
         new(from, to, TimeSpan.FromMilliseconds(ms))
@@ -19,38 +19,105 @@ internal static class UiMotion
     internal static void Enter(FrameworkElement view, double distance = 8, bool horizontal = false, double opacity = .35)
     {
         if (!Enabled || !view.IsVisible) return;
-        view.BeginAnimation(UIElement.OpacityProperty, Curve(opacity, (double)view.GetAnimationBaseValue(UIElement.OpacityProperty), 190));
+        var fade = Curve(opacity, (double)view.GetAnimationBaseValue(UIElement.OpacityProperty), 320);
+        view.BeginAnimation(UIElement.OpacityProperty, fade);
         if (view.RenderTransform == Transform.Identity) view.RenderTransform = new TranslateTransform();
         if (view.RenderTransform is TranslateTransform shift && !shift.IsFrozen)
             shift.BeginAnimation(horizontal ? TranslateTransform.XProperty : TranslateTransform.YProperty,
-                Curve(distance, 0, 235));
+                Curve(distance, 0, 335));
     }
 }
 
 public partial class MainWindow
 {
+    FrameworkElement? exitingPage;
+    int pendingPage;
+    readonly System.Windows.Threading.DispatcherTimer resumeScene = new() { Interval = TimeSpan.FromMilliseconds(390) };
+
+    void PauseScene()
+    {
+        if (legacyUi || !App.Motion) return;
+        OrbitScene.PauseForNavigation(true);
+        resumeScene.Stop();
+        resumeScene.Start();
+    }
+
+    void CancelPageExit()
+    {
+        if (exitingPage is not { } page) return;
+        exitingPage = null;
+        page.BeginAnimation(OpacityProperty, null);
+    }
+
+    void NavigateWithMotion(int index)
+    {
+        if (!App.Motion || !IsLoaded || (!legacyUi && OrbitSettingsDrawer.IsHitTestVisible &&
+            OrbitSettingsDrawer.Visibility == Visibility.Visible))
+        {
+            SelectPage(index);
+            return;
+        }
+        pendingPage = index;
+        if (exitingPage != null) return;
+        FrameworkElement outgoing = !legacyUi && OrbitHome.IsVisible ? OrbitHome :
+            !legacyUi && OrbitConnectionPage.IsVisible ? OrbitConnectionPage :
+            AdvancedHost.IsVisible ? AdvancedHost : Scroller;
+        if (index == currentPage && (outgoing == OrbitHome || outgoing == Scroller)) return;
+        PauseScene();
+        int originalPage = currentPage;
+        exitingPage = outgoing;
+        var fade = UiMotion.Curve(outgoing.Opacity, .12, 115);
+        fade.EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+        fade.FillBehavior = FillBehavior.HoldEnd;
+        fade.Completed += (_, _) =>
+        {
+            if (exitingPage != outgoing) return;
+            CancelPageExit();
+            if (leaving) return;
+            SelectPage(pendingPage);
+            if (outgoing.IsVisible && (outgoing == OrbitHome || pendingPage == currentPage && outgoing == Scroller && originalPage == pendingPage)) UiMotion.Enter(outgoing);
+        };
+        outgoing.BeginAnimation(OpacityProperty, fade);
+    }
+
     void InitializeTransitions()
     {
+        resumeScene.Tick += (_, _) =>
+        {
+            resumeScene.Stop();
+            if (OrbitHome.IsVisible) OrbitScene.PauseForNavigation(false);
+        };
+        Closed += (_, _) => resumeScene.Stop();
         foreach (var panel in new FrameworkElement[] { HomePage, ProfilesPage, AppsPage, ConnectionsPage,
             OrbitHome, OrbitWelcome, OrbitConnectionPage, AdvancedHost, JournalPanel, HealthBanner })
         {
             panel.IsVisibleChanged += (_, e) =>
             {
-                if (initialized && (bool)e.NewValue && IsLoaded) UiMotion.Enter(panel);
+                if (!initialized || !(bool)e.NewValue || !IsLoaded) return;
+                if (panel == OrbitHome && !legacyUi)
+                {
+                    if (App.Motion) PauseScene();
+                    else OrbitScene.PauseForNavigation(false);
+                }
+                if (!App.Motion) return;
+                // Keep the first layout pass outside the transition clock.
+                panel.BeginAnimation(OpacityProperty, new DoubleAnimation(.12, .12, TimeSpan.Zero));
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+                {
+                    panel.BeginAnimation(OpacityProperty, null);
+                    if (!panel.IsVisible || !App.Motion) return;
+                    if (panel == OrbitHome) PauseScene();
+                    UiMotion.Enter(panel, 13, opacity: .12);
+                }));
             };
         }
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape && ChangesOverlay.IsVisible && ChangesOverlay.IsHitTestVisible && !quiet)
-            {
-                e.Handled = true;
-                CloseChanges();
-            }
-        };
+
     }
 
     void ShowChanges(object sender, RoutedEventArgs e)
     {
+        AboutFolder.Text=backend.ModernStore.Folder;
+        AboutUpdates.Content=backend.ModernHasUpdate ? "Доступно обновление" : "Обновления";
         ChangesScroll.ScrollToTop();
         ChangesOverlay.BeginAnimation(OpacityProperty, null);
         ChangesOverlay.IsHitTestVisible = true;

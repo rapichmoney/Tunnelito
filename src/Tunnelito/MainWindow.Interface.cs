@@ -45,6 +45,10 @@ public partial class MainWindow
             object? target=view.FindName(binding.Name);if(target==null)continue;var ev=target.GetType().GetEvent(binding.Event);
             var method=GetType().GetMethod(binding.Method,BindingFlags.Instance|BindingFlags.NonPublic);if(ev!=null&&method!=null)ev.AddEventHandler(target,Delegate.CreateDelegate(ev.EventHandlerType!,this,method));
         }
+        ((Panel)VersionButton.Parent).Children.Remove(VersionButton);
+        ((ContentControl)view.FindName("AboutSlot")).Content=VersionButton;
+        ((Panel)ChangesOverlay.Parent).Children.Remove(ChangesOverlay);
+        ((Grid)view).Children.Insert(((Grid)view).Children.IndexOf(QuietOverlay),ChangesOverlay);
         Content=view;FontSize=16;
     }
     void InitializeInterfaceChoice()

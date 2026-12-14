@@ -12,6 +12,22 @@ public partial class Workspace
     readonly DispatcherTimer connectionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly CancellationTokenSource connectionCancel = new();
     bool readingConnections;
+    System.Diagnostics.Process? snapshotProcess;
+    string? snapshotProfile;
+    bool SnapshotCurrent => ReferenceEquals(snapshotProcess,session.Proxy)
+        && (snapshotProfile == null || snapshotProfile == (session.ProxyRunning ? session.ActiveProfile : selected)?.Id)
+        && (snapshotProcess == null || session.ProxyRunning);
+
+    void ConnectionSessionChanged()
+    {
+        if (closing || session.Busy) return;
+        if (!SnapshotCurrent)
+        {
+            connectionRows = new();
+            FilterConnections();
+            if (session.ProxyRunning) _ = ReadConnections();
+        }
+    }
     List<ConnectionRow> connectionRows = new();
     readonly ConnectionCollection displayedConnections = new();
     bool reconnectingSelected;
@@ -44,35 +60,51 @@ public partial class Workspace
     {
         ConnectionsTable.ItemsSource = displayedConnections;
         connectionTimer.Tick += async (_, _) => await ReadConnections();
+        session.Changed += () => Dispatcher.BeginInvoke(ConnectionSessionChanged);
         connectionTimer.Start();
+        ConnectionSessionChanged();
     }
     async Task ReadConnections()
     {
-        if (readingConnections || closing || ConnectionTab.IsSelected != true && !ModernConnectionsVisible || PauseConnections.IsChecked == true) return;
+        if (readingConnections || closing || PauseConnections.IsChecked == true) return;
+        var process=session.Proxy;
+        bool own = session.ProxyRunning && session.ActiveProfile?.Core is "sing-box" or "Xray" or "mihomo";
+        if (!own && !ConnectionTab.IsSelected && !ModernConnectionsVisible) return;
+        var profileId=(own ? session.ActiveProfile : selected)?.Id;
+        bool StillCurrent() => !closing && ReferenceEquals(process,session.Proxy)
+            && own == session.ProxyRunning && profileId == (own ? session.ActiveProfile : selected)?.Id;
         readingConnections = true;
         try
         {
             string config;
-            bool own = session.ProxyRunning && session.ActiveProfile?.Core is "sing-box" or "Xray" or "mihomo";
             var core=own ? session.ActiveProfile!.Core : selected?.Core ?? "";
             ConnectionsHeading.Text=core=="Xray" ? "Последние маршруты Xray" : "Текущие соединения";
-            if (own) config = File.ReadAllText(Path.Combine(store.Folder, session.ActiveProfile!.Id + (core=="mihomo" ? ".runtime.yaml" : ".runtime.json")));
+            if (own) config = await File.ReadAllTextAsync(Path.Combine(store.Folder, profileId + (core=="mihomo" ? ".runtime.yaml" : ".runtime.json")),connectionCancel.Token);
             else
             {
                 if (selected?.Core is not ("sing-box" or "mihomo")) throw new InvalidOperationException("Для маршрутов Xray запусти профиль в Tunnelito. Для sing-box / mihomo нужен доступный локальный API.");
                 config = selected.Managed ? JsonTools.Build(selected) : selected.Config;
             }
-            var rows = core=="Xray" ? session.XrayConnections.Read(config,session.ZapretRunning,session.ActiveZapretArguments)
-                : await connectionMonitor.Read(core=="mihomo" ? MihomoConnections.MonitorConfig(config) : config, own ? session.ZapretRunning : null, own ? session.ActiveZapretArguments : [], connectionCancel.Token);
+            if (!StillCurrent()) return;
+            var zapret=session.ZapretRunning;
+            var arguments=own ? session.ActiveZapretArguments : Array.Empty<string>();
+            var rows = await Task.Run(async () => core=="Xray"
+                ? session.XrayConnections.Read(config,zapret,arguments)
+                : await connectionMonitor.Read(core=="mihomo" ? MihomoConnections.MonitorConfig(config) : config,
+                    own ? zapret : null, arguments, connectionCancel.Token), connectionCancel.Token);
+            if (!StillCurrent() || PauseConnections.IsChecked == true) return;
             if(core=="mihomo") rows=rows.Select(r=>r with { CanEdit=false }).ToList();
             if(own&&core=="sing-box"&&session.HttpsInspector is {} inspector)rows=inspector.Owners.Project(rows);
-            if (closing) return;
-            connectionRows = rows; FilterConnections();
+            snapshotProcess=process;
+            snapshotProfile=profileId;
+            connectionRows = rows;
+            if (!ConnectionTab.IsSelected) return;
+            FilterConnections();
             var direct = rows.Count(r => r.Route == "Напрямую"); var proxy = rows.Count(r => r.Route == "Через VPN / прокси");
             ConnectionsStatus.Text = $"{DateTime.Now:HH:mm:ss} · Показано: {rows.Count}; напрямую: {direct}; VPN / прокси: {proxy}. " + (own ? "Источник: Tunnelito / "+core+". " : "Источник: локальный API выбранного профиля; принадлежность процесса Tunnelito не подтверждена. ") + (core=="Xray" ? "История за 3 минуты: закрытие соединений, процесс и байты ядро не сообщает." : "Текущие соединения ядра.");
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { connectionRows.Clear(); FilterConnections(); ConnectionsStatus.Text = "Нет текущих данных: " + ProgramJournal.Clean(ex.Message); }
+        catch (Exception ex) { if (!StillCurrent()) return; connectionRows=new(); if (!ConnectionTab.IsSelected) return; FilterConnections(); ConnectionsStatus.Text = "Нет текущих данных: " + ProgramJournal.Clean(ex.Message); }
         finally { readingConnections = false; }
     }
     void FilterConnections()

@@ -32,7 +32,7 @@ public sealed class AnimatedBrandTitle : Grid
     public void Present(bool upgrade)
     {
         if(shown)return;shown=true;IntroductionPlayed=upgrade;
-        if(!motion||!SystemParameters.ClientAreaAnimation){Finish();return;}
+        if(!motion){Finish();return;}
         if(upgrade)
         {
             next.Opacity=0;
@@ -52,8 +52,8 @@ public sealed class AnimatedBrandTitle : Grid
     }
     public void ConnectionState(bool busy,bool running)
     {
-        mark.Motion=motion&&SystemParameters.ClientAreaAnimation;mark.SetState(busy,running);
-        if(wasBusy==busy&&wasRunning==running)return;wasBusy=busy;wasRunning=running;SetConnection(motion&&SystemParameters.ClientAreaAnimation);
+        mark.Motion=motion;mark.SetState(busy,running);
+        if(wasBusy==busy&&wasRunning==running)return;wasBusy=busy;wasRunning=running;SetConnection(motion);
     }
     void SetConnection(bool animate)
     {

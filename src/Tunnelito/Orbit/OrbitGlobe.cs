@@ -139,9 +139,18 @@ public sealed class OrbitScene:FrameworkElement
     static void Follow(ref double position,ref double velocity,double target,double dt)
     {const double omega=2.35;double offset=position-target,c=velocity+omega*offset,decay=Math.Exp(-omega*dt);position=target+(offset+c*dt)*decay;velocity=(velocity-omega*c*dt)*decay;}
     void OwnerChanged(object? sender,EventArgs e)=>Playback();
+    bool paused;
+    internal void PauseForNavigation(bool value)
+    {
+        if (paused == value) return;
+        paused = value;
+        CacheMode = value ? new BitmapCache() : null;
+        Playback();
+    }
+
     void Playback()
     {
-        bool running=IsLoaded&&IsVisible&&owner?.WindowState!=WindowState.Minimized&&motion&&(scene!="none"||earthOpacity>.001||skyOpacity>.001);
+        bool running=!paused&&IsLoaded&&IsVisible&&owner?.WindowState!=WindowState.Minimized&&motion&&(scene!="none"||earthOpacity>.001||skyOpacity>.001);
         if(!running)inertia.Stop();loop.SetRunning(running);
     }
     void UpdateSceneOpacity()
@@ -251,7 +260,7 @@ public sealed class OrbitScene:FrameworkElement
             }
         }
         var texture=new RenderTargetBitmap(tw,th,96,96,PixelFormats.Pbgra32);texture.Render(image);texture.Freeze();
-        var mesh=new MeshGeometry3D();const int slices=128,stacks=72;
+        var mesh=new MeshGeometry3D();int slices=RenderTier==0?64:128,stacks=RenderTier==0?36:72;
         for(int row=0;row<=stacks;row++)for(int col=0;col<=slices;col++)
         {
             double lat=Math.PI/2-Math.PI*row/stacks,lon=-Math.PI+Math.Tau*col/slices,x=Math.Cos(lat)*Math.Sin(lon),y=Math.Sin(lat),z=Math.Cos(lat)*Math.Cos(lon);
@@ -265,7 +274,7 @@ public sealed class OrbitScene:FrameworkElement
         world.Children.Add(new GeometryModel3D(mesh,material){Transform=rotation});
         var borderMaterial=new EmissiveMaterial(ink);countryBorder.Material=borderMaterial;countryBorder.BackMaterial=borderMaterial;countryBorder.Transform=rotation;world.Children.Add(countryBorder);
         globe.Camera=new OrthographicCamera(new Point3D(0,0,3),new Vector3D(0,0,-1),new Vector3D(0,1,0),2);
-        globe.Children.Add(new ModelVisual3D{Content=world});RenderOptions.SetBitmapScalingMode(globe,BitmapScalingMode.HighQuality);
+        globe.Children.Add(new ModelVisual3D{Content=world});RenderOptions.SetBitmapScalingMode(globe,RenderTier==0?BitmapScalingMode.LowQuality:BitmapScalingMode.HighQuality);
     }
     void BuildEarth()
     {

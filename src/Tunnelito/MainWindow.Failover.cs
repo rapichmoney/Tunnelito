@@ -60,13 +60,15 @@ public partial class MainWindow
     }
 
     System.Diagnostics.Process? noticeCore;
-    void ServerNotice(string message)
+    void ServerNotice(string message, bool restored = false)
     {
         message = ProgramJournal.Clean(message);
         noticeCore = backend.ModernSession.Proxy;
         NormalFooter.Visibility = Visibility.Collapsed;
-        if (trayIcon?.Visible == true)
-            trayIcon.ShowBalloonTip(7000, "Tunnelito", message, System.Windows.Forms.ToolTipIcon.Info);
+        var accent = restored ? DesktopNotice.Accent : DesktopNotice.Warning;
+        HealthAccent.Background = accent;
+        if (trayIcon?.Visible == true && (!IsActive || !IsVisible || quiet || WindowState == WindowState.Minimized))
+            NotifyDesktop(restored ? "Связь восстановлена" : "Подключение VPN", message, accent);
         HealthMessage.Text = message;
         HealthBanner.Visibility = Visibility.Visible;
     }
@@ -131,7 +133,7 @@ public partial class MainWindow
             if (!healthy && Down()) return;
             var change = health.Record(healthy);
             nextProbe = Environment.TickCount64 + health.DelaySeconds * 1000L;
-            if (change == HealthChange.Restored) ServerNotice("Соединение восстановлено. " + active.Name);
+            if (change == HealthChange.Restored) ServerNotice("Соединение восстановлено. " + active.Name, true);
             if (change != HealthChange.Lost) return;
             var backup = store.Profiles.FirstOrDefault(p => p.Id == store.Settings.BackupProfileId && p.Id != active.Id);
             var warning = $"Через {active.Name} трижды не удалось открыть сайты.";
@@ -154,7 +156,7 @@ public partial class MainWindow
                 health.Reset();
                 if (!ok) health.MarkUnavailable();
                 nextProbe = Environment.TickCount64 + (ok ? 60000 : 5000);
-                ServerNotice(ok ? $"HTTPS работает через {backup.Name}." : $"Через {backup.Name} сайты пока недоступны.");
+                ServerNotice(ok ? $"HTTPS работает через {backup.Name}." : $"Через {backup.Name} сайты пока недоступны.", ok);
             }
         }
         catch (Exception ex)

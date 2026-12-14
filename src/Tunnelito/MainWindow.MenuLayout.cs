@@ -99,7 +99,7 @@ public partial class MainWindow
         var settingsDock=(DockPanel)OrbitSettingsDrawer.Child;DockPanel.SetDock(pageHeader,Dock.Top);settingsDock.Children.Insert(1,pageHeader);
         RegisterName("SettingsCategories",categories);RegisterName("SettingsCategoryPage",page);RegisterName("SettingsCategoryBack",back);
         content.Visibility=Visibility.Collapsed;
-        back.Click+=(_,_)=>{content.Visibility=Visibility.Collapsed;pageHeader.Visibility=Visibility.Collapsed;categories.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};
+        back.Click+=(_,_)=>{content.Visibility=Visibility.Collapsed;pageHeader.Visibility=Visibility.Collapsed;categories.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();UiMotion.Enter(categories,-12,true);};
         foreach(var section in sections)
         {
             section.Body.Visibility=Visibility.Collapsed;page.Children.Add(section.Body);
@@ -115,7 +115,7 @@ public partial class MainWindow
                     OrbitOpenConnection(button,e);
                     return;
                 }
-                foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;pageHeader.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();};categories.Children.Add(button);
+                foreach(UIElement body in page.Children)body.Visibility=Visibility.Collapsed;section.Body.Visibility=Visibility.Visible;pageTitle.Text=section.Name;categories.Visibility=Visibility.Collapsed;content.Visibility=Visibility.Visible;pageHeader.Visibility=Visibility.Visible;SettingsScroll.ScrollToTop();UiMotion.Enter(content,12,true);};categories.Children.Add(button);
         }
         SettingsPage.Children.Add(categories);SettingsPage.Children.Add(content);
     }

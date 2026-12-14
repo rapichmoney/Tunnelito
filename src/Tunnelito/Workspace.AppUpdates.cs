@@ -28,17 +28,6 @@ public partial class Workspace
             AppReleaseNotes.Text = appRelease.Notes.Length > 0 ? appRelease.Notes : "Описание изменений не опубликовано.";
             AppReleaseBanner.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
             AppNotesPanel.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
-            if (appRelease.Available)
-            {
-                var pending = PendingUpdates.App(store.Folder);
-                if (pending?.Release.Version != appRelease.Version)
-                {
-                    var installer = await new AppUpdates().Download(appRelease,store.Folder,text=>AppUpdateStatus.Text=text,cancellation);
-                    PendingUpdates.StageApp(store.Folder,appRelease,installer);
-                }
-                AppUpdateStatus.Text = "Обновление загружено и проверено. Установится при закрытии или следующем запуске.";
-                AppReleaseSummary.Text = AppUpdateStatus.Text;
-            }
             return true;
         }
         catch (Exception ex) when (!cancellation.IsCancellationRequested) { AppUpdateStatus.Text = "Не удалось проверить Tunnelito: " + ex.Message; AppNotesPanel.Visibility = Visibility.Collapsed; return false; }
@@ -49,7 +38,34 @@ public partial class Workspace
         store.Settings.AppUpdateRepository = AppUpdates.DefaultRepository;
         store.Save(); await CheckUpdates();
     });
-    void InstallAppClick(object sender, RoutedEventArgs e) => Safe(async () =>
+    string? deferredVersion;
+    bool askingUpdate;
+    internal bool CanOfferUpdate => appRelease?.Available == true && deferredVersion != appRelease.Version
+        && !askingUpdate && !updatesBusy && !installingUpdate && !closing && !updateCancel.IsCancellationRequested;
+
+    internal void OfferUpdate(Window owner)
+    {
+        if (!CanOfferUpdate || session.Busy || automationBusy || HasChanges() || !owner.IsEnabled) return;
+        AskToInstall(owner);
+    }
+
+    void InstallAppClick(object sender, RoutedEventArgs e) => AskToInstall(Window.GetWindow(this));
+
+    void AskToInstall(Window owner)
+    {
+        if (askingUpdate || closing || updatesBusy || appRelease is not { Available: true } release) return;
+        askingUpdate = true;
+        try
+        {
+            deferredVersion = release.Version;
+            var prompt = new AppUpdateConsentWindow(release) { Owner = owner };
+            if (prompt.ShowDialog() == true && appRelease == release && !closing)
+                InstallApprovedApp();
+        }
+        finally { askingUpdate = false; }
+    }
+
+    void InstallApprovedApp() => Safe(async () =>
     {
         if (updatesBusy || installingUpdate || session.Busy || automationBusy || closing) throw new InvalidOperationException("Дождись завершения текущей операции.");
         if (appRelease?.Available != true) throw new InvalidOperationException("Сначала проверь обновления Tunnelito.");

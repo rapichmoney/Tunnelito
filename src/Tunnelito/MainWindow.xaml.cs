@@ -40,7 +40,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();Title=BuildEdition.DisplayName+" "+AppUpdates.CurrentVersion;
-        BuildVersion.Text=Title;
+        BuildVersion.Text = ChangesVersion.Text = AppUpdates.CurrentVersion;
+        InitializeTransitions();
         Width=Math.Min(legacyUi?1320:1380,SystemParameters.WorkArea.Width-32);Height=Math.Min(legacyUi?920:900,SystemParameters.WorkArea.Height-32);
         MinWidth=Math.Min(legacyUi?1040:1000,Width);MinHeight=Math.Min(legacyUi?740:680,Height);
         backend=new Workspace();backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
@@ -95,6 +96,16 @@ public partial class MainWindow : Window
         StateChanged += (_,_) => VisibilityChanged();
         IsVisibleChanged += (_,_) => VisibilityChanged();
         refresh.Tick+=(_,_)=>{
+            if (backend.CanOfferUpdate && !leaving)
+            {
+                if (IsVisible && WindowState != WindowState.Minimized && IsActive && !quiet && !ChangesOverlay.IsVisible)
+                    backend.OfferUpdate(this);
+                else if (trayIcon?.Visible == true && notifiedVersion != backend.ModernUpdateVersion)
+                {
+                    notifiedVersion = backend.ModernUpdateVersion;
+                    trayIcon.ShowBalloonTip(7000, "Доступна версия " + notifiedVersion, "Открой Tunnelito, чтобы обновиться или отложить установку.", System.Windows.Forms.ToolTipIcon.Info);
+                }
+            }
             if (IsVisible && WindowState != WindowState.Minimized) RefreshFromBackend();
             else
             {
@@ -110,6 +121,7 @@ public partial class MainWindow : Window
     {
         ApplyGlass();UpdateCityMotion();BrandTitle.AnimationEnabled=App.Motion;BrandTitle.Present(BrandIdentity.ClaimIntroduction(backend.ModernStore,hadBrandSettings));InitializeTray();refresh.Start();FadeIn(Shell,0,180);
     }
+    string? notifiedVersion;
     void RefreshFromBackend()
     {
         if(leaving)return;
@@ -117,8 +129,8 @@ public partial class MainWindow : Window
         vpn=session.ProxyRunning;zapret=session.ZapretRunning;vpnBusy=zapretBusy=backend.ModernBusy;
         BrandTitle.ConnectionState(session.Busy,(session.ProxyRunning ? !(health.Unavailable && observedCore == session.Proxy) : session.ZapretRunning) && !session.Busy);
         UpdatePowerControl(VpnPower,VpnAction,VpnGlyph,vpn,vpnBusy,"VPN");UpdatePowerControl(ZapretPower,ZapretAction,ZapretGlyph,zapret,zapretBusy,"zapret");
-        VpnStatus.Text=vpnBusy?"Выполняется операция…":vpn?store.Settings.RoutingPreset=="direct"?"Трафик напрямую · "+session.ActiveProfile?.Core:"Ядро "+session.ActiveProfile?.Core+" запущено":"Выключен";
-        ZapretStatus.Text=zapretBusy?"Выполняется операция…":zapret?"winws запущен":"Выключен";
+        ChangeLabel(VpnStatus,vpnBusy?"Выполняется операция…":vpn?store.Settings.RoutingPreset=="direct"?"Трафик напрямую · "+session.ActiveProfile?.Core:"Ядро "+session.ActiveProfile?.Core+" запущено":"Выключен");
+        ChangeLabel(ZapretStatus,zapretBusy?"Выполняется операция…":zapret?"winws запущен":"Выключен");
         RefreshPresetButtons();
         HttpsStatus.Text="HTTPS: "+backend.ModernHttps;Latency.Text=backend.ModernTcp;
         Strategy.Text=string.IsNullOrWhiteSpace(store.Settings.ZapretArgs)?"Стратегия не выбрана":store.Settings.AutoZapret?"Автоподбор включён":"Стратегия из настроек";
@@ -144,7 +156,7 @@ public partial class MainWindow : Window
         ServerHint.Text=(vpn?"Работает: "+session.ActiveProfile?.Name:state.AutoServer?"Автовыбор при подключении":selected?.Core??"Импортируй профиль")+traffic;
         int pid=session.ProxyRunning?session.Proxy!.Id:0;if(pid!=lastProcessId){lastProcessId=pid;if(session.ActiveProfile!=null)pendingRules.Remove(session.ActiveProfile.Id);}
         if(backend.ModernMessage.Length>0&&backend.ModernMessage!=lastMessage){lastMessage=backend.ModernMessage;Toast(ProgramJournal.Clean(lastMessage));}
-        if(backend.ModernHasUpdate){Notice.Text="Доступна версия "+backend.ModernUpdateVersion+". Обновление готовится автоматически; подробности в расширенных настройках.";}
+
         if(JournalPanel.Visibility==Visibility.Visible)Journal.Text=backend.ModernLog;
         if(currentPage==4)RefreshConnections();
         UpdateConnectionClocks();RefreshTrayStatus();RefreshOrbit();RefreshHttpsStatus();
@@ -196,7 +208,7 @@ public partial class MainWindow : Window
         AdvancedHost.Visibility=Visibility.Collapsed;Scroller.Visibility=Visibility.Visible;
         currentPage=index;var pages=new[]{HomePage,ProfilesPage,AppsPage,SettingsPage,ConnectionsPage};for(int i=0;i<pages.Length;i++)pages[i].Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
         foreach(var b in Navigation.Children.OfType<Button>()){bool active=b.Tag?.ToString()==index.ToString();b.Background=new SolidColorBrush(active?Color.FromArgb(22,230,235,245):Colors.Transparent);b.BorderBrush=new SolidColorBrush(active?Color.FromArgb(35,230,235,245):Colors.Transparent);}
-        backend.ModernConnectionsVisible=index==4;Scroller.ScrollToTop();FadeIn(PageHost);if(index==1)RefreshProfiles();if(index==4)RefreshConnections();UpdateOrbitPlayback();
+        backend.ModernConnectionsVisible=index==4;Scroller.ScrollToTop();if(index==1)RefreshProfiles();if(index==4)RefreshConnections();UpdateOrbitPlayback();
     }
     void ServerChanged(object sender,SelectionChangedEventArgs e)
     {

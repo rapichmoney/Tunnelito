@@ -56,15 +56,6 @@ public partial class App : Application
         }
         instance = new Mutex(true, @"Local\Tunnelito.Desktop" + suffix, out var created);
         if (!created) { if (!WindowsStartupLaunch)SingleInstance.Activate(suffix,3000); Shutdown(); return; }
-        if (string.IsNullOrWhiteSpace(isolatedFolder)&&UpdateResumeToken.Length==0)
-        {
-            try
-            {
-                var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Tunnelito");
-                if (PendingUpdates.StartApp(folder,AppContext.BaseDirectory)) { Shutdown(); return; }
-            }
-            catch(Exception ex) { ProgramJournal.Write("Автообновление не запущено: "+ex.Message,"updates"); }
-        }
         ProgramJournal.Write("Приложение запущено.", "lifecycle");
         DispatcherUnhandledException += (_, error) => ProgramJournal.Write(error.Exception.ToString(), "crash");
         AppDomain.CurrentDomain.UnhandledException += (_, error) => ProgramJournal.Write(error.ExceptionObject.ToString() ?? "Unhandled exception", "crash");

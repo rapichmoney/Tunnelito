@@ -589,8 +589,8 @@
       <TextBlock Text="sing-box — ядро VPN. zapret / winws — обход DPI. NekoBox для работы Tunnelito не требуется." Style="{StaticResource Caption}" Margin="0,8,0,0" DockPanel.Dock="Top" />
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
        <StackPanel Margin="0,12,14,0">
-        <CheckBox x:Name="AutoUpdates" Content="Автоматически проверять, загружать и готовить обновления" Click="AutoUpdatesChanged" />
-        <TextBlock Text="Источники закреплены. Новые версии скачиваются в фоне и проверяются по SHA-256. Ядра переключаются при следующем запуске; Tunnelito устанавливается при закрытии и запускается снова. Работающие подключения во время загрузки сохраняются." Style="{StaticResource Caption}" Margin="0,8,0,0" />
+        <CheckBox x:Name="AutoUpdates" Content="Проверять обновления Tunnelito и загружать обновления ядер" Click="AutoUpdatesChanged" />
+        <TextBlock Text="Tunnelito спросит перед установкой новой версии. Обновления ядер загружаются в фоне и применяются при следующем запуске." Style="{StaticResource Caption}" Margin="0,8,0,0" />
         <WrapPanel Margin="0,18,0,16">
          <Button x:Name="CheckUpdatesButton" Content="Проверить обновления" Click="CheckUpdatesClick" />
          <Button x:Name="InstallRequiredButton" Content="Установить недостающие ядра" Click="InstallRequiredComponentsClick" Margin="8,0,0,0" Style="{StaticResource Primary}" />

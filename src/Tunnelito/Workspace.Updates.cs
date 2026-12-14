@@ -29,7 +29,7 @@ public partial class Workspace
     }
     async Task CheckUpdates()
     {
-        if (updatesBusy || closing) return;
+        if (updatesBusy || askingUpdate || closing) return;
         updatesBusy = true; RefreshUpdateButtons(); UpdatesStatus.Text = "Проверяю официальные источники…";
         updateCancel.Dispose(); updateCancel = new(); var checker = new ComponentUpdates(store);
         int errors = 0;
@@ -169,7 +169,12 @@ public partial class Workspace
         return Task.CompletedTask;
     });
     void OpenUpdatesClick(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 6;
-    void CheckUpdatesClick(object sender, RoutedEventArgs e) => Safe(CheckUpdates);
+    void CheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        if (updatesBusy) return;
+        deferredVersion = null;
+        Safe(CheckUpdates);
+    }
     void InstallSingClick(object sender, RoutedEventArgs e) => Safe(() => Install(singUpdate));
     void InstallZapretClick(object sender, RoutedEventArgs e) => Safe(() => Install(zapretUpdate));
     void CancelUpdatesClick(object sender, RoutedEventArgs e) => updateCancel.Cancel();

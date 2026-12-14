@@ -41,7 +41,7 @@ public partial class MainWindow
         WelcomeMenuLabel.Text = welcomeMenuOpen ? "Скрыть меню" : "Меню";
         System.Windows.Automation.AutomationProperties.SetName(WelcomeMenu, WelcomeMenuLabel.Text);
     }
-    bool OrbitMotion=>initialized&&App.Motion;
+    bool OrbitMotion=>initialized&&UiMotion.Enabled;
     void InitializeOrbit()
     {
         InitializeInterfaceChoice();if(legacyUi)return;
@@ -79,13 +79,13 @@ public partial class MainWindow
         if (!running && profile != null && !IsOrbitServer(profile)) profile = null;
         string treeKey=string.Join('|',store.Profiles.Where(IsOrbitServer).Select(p=>p.Id+":"+p.Name+":"+p.SubscriptionGroup+":"+p.Core));
         if(treeKey!=orbitTreeKey){orbitTreeKey=treeKey;RefreshOrbitTree();}
-        OrbitSelectedName.Text=orbitComponent=="zapret"?"zapret":!running&&store.Settings.AutoServer?"Автовыбор сервера":profile?.Name??(hasServers?"Выбери сервер":"Добавь сервер или подписку");
+        ChangeLabel(OrbitSelectedName,orbitComponent=="zapret"?"zapret":!running&&store.Settings.AutoServer?"Автовыбор сервера":profile?.Name??(hasServers?"Выбери сервер":"Добавь сервер или подписку"));
         string transport=session.ActiveTransport;
         string mode=!running?"off":transport.StartsWith("TUN",StringComparison.Ordinal)?"tun":"proxy";
         bool active=orbitComponent=="vpn"?running:session.ZapretRunning;
         bool unavailable = active && orbitComponent != "zapret" && health.Unavailable && observedCore == session.Proxy;
         OrbitIndicator.Fill=OrbitModeStatus.Foreground=new SolidColorBrush(unavailable ? Color.FromRgb(230,185,113) : active?Color.FromRgb(117,199,147):Color.FromRgb(144,144,144));
-        OrbitModeStatus.Text=busy?"Выполняется операция…":!active?"Выключен":unavailable?(health.WaitingForNetwork?"Ожидание сети":"Нет ответа по HTTPS"):orbitComponent=="zapret"?"winws запущен":mode=="tun"?"Запущен · TUN":transport.StartsWith("Локальный",StringComparison.Ordinal)?"Локальный прокси запущен":"Запущен · Прокси";
+        ChangeLabel(OrbitModeStatus,busy?"Выполняется операция…":!active?"Выключен":unavailable?(health.WaitingForNetwork?"Ожидание сети":"Нет ответа по HTTPS"):orbitComponent=="zapret"?"winws запущен":mode=="tun"?"Запущен · TUN":transport.StartsWith("Локальный",StringComparison.Ordinal)?"Локальный прокси запущен":"Запущен · Прокси");
         OrbitSelectedCard.ToolTip=orbitComponent=="vpn"?(profile?.Name??"")+"\n"+transport:"Обход DPI без смены IP\n"+originMessage;
         var place=orbitComponent=="vpn"?OrbitPlace(profile):originLocation?.Place;OrbitSelectedFlag.Code=place?.Code??"";
         OrbitServerGroup.Text=orbitComponent=="vpn"?(profile==null?"":OrbitGroup(profile)):store.Settings.ZapretDiscordOnly?"Discord и правила zapret":"Все подходящие подключения";
@@ -175,7 +175,7 @@ public partial class MainWindow
         }
         finally{orbitRequestBusy=false;RefreshFromBackend();}
     }
-    async void OrbitComponentClick(object sender,RoutedEventArgs e){orbitComponent=((Button)sender).Tag.ToString()!;RefreshOrbit();if(orbitComponent=="zapret")await RefreshOrigin();}
+    async void OrbitComponentClick(object sender,RoutedEventArgs e){var next=((Button)sender).Tag.ToString()!;if(next==orbitComponent)return;orbitComponent=next;RefreshOrbit();UiMotion.Enter(OrbitConnectionControls,next=="vpn"?-9:9,true);if(orbitComponent=="zapret")await RefreshOrigin();}
     void OrbitAutoClick(object sender,RoutedEventArgs e){try{backend.ModernAuto(!backend.ModernStore.Settings.AutoServer,backend.ModernStore.Settings.AutoZapret);RefreshFromBackend();}catch(Exception ex){Toast(ex.Message);}}
     void OrbitRevealServer(object sender,RoutedEventArgs e)
     {
@@ -209,8 +209,7 @@ public partial class MainWindow
     void PositionOrbitMode(string mode)
     {
         if(OrbitModeTrack==null||OrbitModeTrack.ActualWidth<1)return;double width=OrbitModeTrack.ActualWidth/3;OrbitModePill.Width=width;double target=width*(mode=="off"?0:mode=="proxy"?1:2);
-        if(Math.Abs(OrbitModePillShift.X-target)<.01)return;
-        if(OrbitMotion)OrbitModePillShift.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(target,TimeSpan.FromMilliseconds(300)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut}});else{OrbitModePillShift.BeginAnimation(TranslateTransform.XProperty,null);OrbitModePillShift.X=target;}
+        MoveMode(target);
     }
     void OrbitPresetClick(object sender,RoutedEventArgs e)
     {
@@ -230,11 +229,13 @@ public partial class MainWindow
     }
     void OrbitLayer(FrameworkElement element,bool show,double offset=0)
     {
+        if(!show && element.Visibility == Visibility.Collapsed) return;
+        bool opening = show && element.Visibility != Visibility.Visible;
         int stamp=orbitTransitions.GetValueOrDefault(element)+1;orbitTransitions[element]=stamp;if(element!=CityBackdrop)element.IsHitTestVisible=show;
-        if(!OrbitMotion){element.BeginAnimation(OpacityProperty,null);element.Opacity=element==CityBackdrop ? .6 : 1;element.Visibility=show?Visibility.Visible:Visibility.Collapsed;return;}
+        if(!OrbitMotion){if(element.RenderTransform is TranslateTransform t && !t.IsFrozen){t.BeginAnimation(TranslateTransform.XProperty,null);t.X=0;}element.BeginAnimation(OpacityProperty,null);element.Opacity=element==CityBackdrop ? .6 : 1;element.Visibility=show?Visibility.Visible:Visibility.Collapsed;return;}
         double target=element==CityBackdrop ? .6 : 1,from=element.Visibility==Visibility.Visible?element.Opacity:0;if(show)element.Visibility=Visibility.Visible;
-        var opacity=new DoubleAnimation(from,show?target:0,TimeSpan.FromMilliseconds(show?320:240)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut}};
+        var opacity=new DoubleAnimation(from,show?target:0,TimeSpan.FromMilliseconds(show?235:175)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut}};
         opacity.Completed+=(_,_)=>{if(orbitTransitions.GetValueOrDefault(element)!=stamp)return;element.BeginAnimation(OpacityProperty,null);element.Opacity=target;if(!show)element.Visibility=Visibility.Collapsed;};element.BeginAnimation(OpacityProperty,opacity);
-        var shift=element.RenderTransform as TranslateTransform??new TranslateTransform();element.RenderTransform=shift;shift.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(show?0:offset,TimeSpan.FromMilliseconds(340)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut}});
+        var shift=element.RenderTransform as TranslateTransform??new TranslateTransform();element.RenderTransform=shift;double x=opening?offset:shift.X;shift.X=show?0:offset;shift.BeginAnimation(TranslateTransform.XProperty,UiMotion.Curve(x,show?0:offset,show?235:175));
     }
 }

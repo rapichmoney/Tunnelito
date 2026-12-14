@@ -17,6 +17,7 @@ public class ThemedWindow : Window
         Resources["Primary"]=Resources[typeof(System.Windows.Controls.Button)];
         SetResourceReference(StyleProperty, typeof(Window));
         SourceInitialized += (_, _) => UpdateCaption();
+        Loaded += (_, _) => { if (Content is FrameworkElement body) UiMotion.Enter(body, 5); };
     }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)

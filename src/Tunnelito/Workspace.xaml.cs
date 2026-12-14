@@ -87,10 +87,10 @@ public partial class Workspace : UserControl
             while (session.Busy || automationBusy || updatesBusy || supportBusy || readingConnections || subscriptionBusy || pingBusy) await Task.Delay(100);
             connectionMonitor.Dispose();
             support.Dispose();
-            if(!updateClosing&&PendingUpdates.App(store.Folder)?.Release.Available==true)CaptureUpdate();
+
             updateHandoffCancel.Cancel();
             await session.StopAll(); SaveGlobal();
-            if (!updateClosing && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null) _ = PendingUpdates.StartApp(store.Folder, AppContext.BaseDirectory);
+
         }
         catch (Exception ex) { Write(ex.Message); MessageBox.Show("Ошибка при закрытии: " + ex.Message); }
         finally

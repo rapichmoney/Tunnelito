@@ -535,7 +535,46 @@ static class Program
             }
         }
 
-        Find<TextBlock>("BuildVersion").Text = "Tunnelito 1.0 · Проверка интерфейса";
+        if (Environment.GetCommandLineArgs().Contains("--update-dialog"))
+        {
+            var host = (Workspace)Find<ContentControl>("BackendHost").Content;
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var field = typeof(Workspace).GetField("appRelease", flags)!;
+            var canOffer = typeof(Workspace).GetProperty("CanOfferUpdate", flags)!;
+            var mock = new AppRelease(AppUpdates.DefaultRepository, "2.0.0", "Tunnelito", "Проверка уведомления", "",
+                new UpdateFile("test.exe", "https://example.invalid", 1, ""), true);
+            field.SetValue(host, mock);
+            Assert((bool)canOffer.GetValue(host)!, "No offer");
+            bool shown = false;
+            _ = window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                var dialog = window.OwnedWindows.OfType<AppUpdateConsentWindow>().SingleOrDefault();
+                if (dialog == null) return;
+                var actions = ((DockPanel)dialog.Content).Children.OfType<StackPanel>().Single();
+                shown = actions.Children.OfType<Button>().Any(b => Equals(b.Content, "Обновить"));
+                Click(actions.Children.OfType<Button>().Single(b => Equals(b.Content, "Позже")));
+            }));
+            typeof(Workspace).GetMethod("OfferUpdate", flags)!.Invoke(host, new object[] { window });
+            Assert(shown && !(bool)canOffer.GetValue(host)!, "Later did not suppress this release");
+            field.SetValue(host, mock with { Version = "2.0.1" });
+            Assert((bool)canOffer.GetValue(host)!, "New release was suppressed");
+            field.SetValue(host, null);
+            Console.WriteLine("PASS update prompt, defer, newer version");
+        }
+        var versionButton = Find<Button>("VersionButton");
+        var overlay = Find<Grid>("ChangesOverlay");
+        await Task.Delay(350);
+        Assert(Find<TextBlock>("BuildVersion").Text == AppUpdates.CurrentVersion, "Version mismatch");
+        Click(versionButton);
+        Assert(overlay.IsVisible && !Find<Border>("Shell").IsEnabled, "Modal did not block background");
+        if (Environment.GetCommandLineArgs().Contains("--reduced-motion"))
+            Assert(!overlay.HasAnimatedProperties, "Motion is disabled");
+        await Task.Delay(330);
+        Capture("changes");
+        Click(Find<Button>("ChangesClose"));
+        Assert(versionButton.IsEnabled && !overlay.IsHitTestVisible, "Navigation must resume immediately");
+        for (int i = 0; i < 40 && overlay.IsVisible; i++) await Task.Delay(50);
+        Assert(!overlay.IsVisible && versionButton.IsEnabled, "Modal failed to restore navigation");
         await Task.Delay(750);
         CheckHome();
         Capture(scenario);

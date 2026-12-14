@@ -296,14 +296,12 @@ public partial class MainWindow : Window
         ProfileProbeButton.Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#733A3A":finished?"#28523B":"#293E50"));
         ProfileProbeButton.BorderBrush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(running?"#AE6767":finished?"#528368":"#4B697E"));
         ProfileProbeButton.Content=running?"Отменить проверку":finished?"Проверка завершена":"Проверить подключения";
-        OrbitPingAll.Content=running?"Отменить проверку":"Проверить все серверы";
-        OrbitPingAll.ToolTip=running?"Отменить проверку":"Проверить HTTPS через все серверы";
     }
     async void ProbeServers(object sender,RoutedEventArgs e)
     {
         if(snapshotBusy){snapshotCancel?.Cancel();return;}
         string group=GroupChoice.SelectedItem?.ToString()??"Все группы";
-        var profiles=backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>ReferenceEquals(sender,OrbitPingAll)||((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
+        var profiles=backend.ModernStore.Profiles.Where(p=>legacyUi||IsOrbitServer(p)).Where(p=>((group=="Все группы"||group=="Без группы"&&p.SubscriptionGroup.Length==0||p.SubscriptionGroup==group)&&(ProfileCoreFilter.SelectedIndex==0||p.Core==ProfileCoreFilter.SelectedValue?.ToString()))).ToArray();
         await RunProbe(profiles, null);
     }
 
@@ -412,7 +410,21 @@ public partial class MainWindow : Window
         if (returnToSettings) ShowOrbitSettings(true);
     }
     async void ApplyRules(object sender,RoutedEventArgs e){try{await backend.ModernApplyRoutes();if(backend.ModernProfile!=null)pendingRules.Remove(backend.ModernSession.ActiveProfile?.Id??backend.ModernProfile.Id);Toast("Правила применены.");}catch(Exception ex){Toast(ex.Message);}}
-    void Toast(string text){Notice.Text=ProgramJournal.Clean(text);}
+    readonly System.Windows.Threading.DispatcherTimer noticeTimer=new(){Interval=TimeSpan.FromSeconds(6)};
+    void ClearNotice(object? sender,EventArgs e)
+    {
+        noticeTimer.Stop();
+        Notice.Text="";
+    }
+    void Toast(string text)
+    {
+        noticeTimer.Stop();
+        Notice.Text=ProgramJournal.Clean(text);
+        if(Notice.Text.Length==0)return;
+        noticeTimer.Tick-=ClearNotice;
+        noticeTimer.Tick+=ClearNotice;
+        noticeTimer.Start();
+    }
     void Save()
     {
         var p=backend.ModernStore.Settings;p.InterfaceMotion=state.Motion;p.AsciiBackground=state.CityMotion;p.GraphiteGlass=state.Glass;p.QuietMode=state.QuietMode;p.TrayEnabled=state.TrayEnabled;

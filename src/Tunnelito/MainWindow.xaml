@@ -30,15 +30,8 @@
      <StackPanel DockPanel.Dock="Bottom">
       <Border Height="1" Background="#282828" Margin="8,12,8,10"/>
       <Button x:Name="OrbitAddFirst" Content="Добавить подключение" Click="WelcomeHome" Style="{StaticResource Plain}"/>
-      <StackPanel x:Name="ServerActions" Visibility="{Binding Visibility, ElementName=OrbitServerTools}">
-       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Button x:Name="SidebarPaste" Content="Импорт из буфера" ToolTip="Вставить ссылку или конфигурацию — Ctrl+V" Click="OrbitPasteSubscription" Style="{StaticResource Plain}"/>
-        <Button Grid.Column="1" x:Name="SidebarAdd" Content="Добавить…" ToolTip="Добавить конфигурацию или подписку" Click="ImportProfiles" Style="{StaticResource Plain}"/>
-       </Grid>
-       <Button x:Name="OrbitPingAll" Content="Проверить все серверы" Style="{StaticResource Plain}" Click="ProbeServers" ToolTip="Проверить HTTPS через все серверы"/>
-       <Button x:Name="OrbitAutoChoice" Content="Автовыбор при подключении" Style="{StaticResource Plain}" Click="OrbitAutoClick"/>
-      </StackPanel>
+      <Button x:Name="ServerActions" Visibility="{Binding Visibility, ElementName=OrbitServerTools}"
+              Content="Действия с серверами…" HorizontalContentAlignment="Left" Click="OpenServerActions"/>
       <StackPanel x:Name="Navigation">
       <Button x:Name="HomeNav" Style="{StaticResource Plain}" Content="Главная" Tag="0" Click="Navigate"/>
       <Button Style="{StaticResource Plain}" Content="Соединения" Tag="4" Click="Navigate"/>
@@ -181,41 +174,75 @@
   <Border x:Name="HealthBanner" Visibility="Collapsed" Grid.Row="2" Margin="10,4" Background="#171717" BorderBrush="#353535" BorderThickness="1" CornerRadius="8" Padding="12,4">
    <DockPanel><Border x:Name="HealthAccent" Width="3" Margin="0,5,12,5"/><Button DockPanel.Dock="Right" Content="Закрыть" Click="HideHealth" Margin="14,0,0,0"/><TextBlock x:Name="HealthMessage" TextWrapping="Wrap" Foreground="#F6F6F6" VerticalAlignment="Center"/></DockPanel>
   </Border>
-   <Border x:Name="NormalFooter" Grid.Row="2" Height="30" Background="#0B0B0B" CornerRadius="0"><Grid Margin="22,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="MaterialLabel" Visibility="Collapsed" Text="Белый ASCII · чёрный фон" FontSize="10" Foreground="#727272" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="2"/><TextBlock x:Name="Notice" Style="{StaticResource MutedText}" Grid.Column="1" FontSize="12" Foreground="#BBBBBB" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,16,0"/></Grid></Border>
+   <Border x:Name="NormalFooter" Grid.Row="2" Height="Auto" Background="#0B0B0B" CornerRadius="0"><Grid Margin="22,0">
+    <Grid.Style><Style TargetType="Grid"><Style.Triggers>
+     <DataTrigger Binding="{Binding Text,ElementName=Notice}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </Style.Triggers></Style></Grid.Style>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="MaterialLabel" Visibility="Collapsed" Text="Белый ASCII · чёрный фон" FontSize="10" Foreground="#727272" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="2"/><TextBlock x:Name="Notice" Style="{StaticResource MutedText}" Grid.Column="1" FontSize="12" Foreground="#BBBBBB" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,6,16,6"/></Grid></Border>
   </Grid>
  </Border>
     <Grid x:Name="ChangesOverlay" Visibility="Collapsed" Background="#99000000" MouseLeftButtonDown="ChangesBackground" KeyboardNavigation.TabNavigation="Cycle" WindowChrome.IsHitTestVisibleInChrome="True">
-   <Border x:Name="ChangesCard" MaxWidth="530" MaxHeight="540" Margin="24" Background="#151515" CornerRadius="8" BorderBrush="#343434" BorderThickness="1" Padding="24">
+   <Border x:Name="ChangesCard" MaxWidth="440" MaxHeight="440" Margin="24" Background="#1B1B1B" CornerRadius="12" Padding="18,12,12,16">
     <DockPanel>
-     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-      <Button DockPanel.Dock="Right" x:Name="ChangesClose" Click="HideChanges" Width="40" Height="40" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.Name="Закрыть">
-       <Path Data="M0,0 L11,11 M11,0 L0,11" Stroke="#EEEEEE" StrokeThickness="1.5"/>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <Button DockPanel.Dock="Right" x:Name="ChangesClose" Click="HideChanges" Width="36" Height="36" MinWidth="0" MinHeight="0" Padding="0" AutomationProperties.Name="Закрыть">
+       <Button.Template>
+        <ControlTemplate TargetType="Button">
+         <Border x:Name="Circle" CornerRadius="18" Background="#303030">
+          <Path Data="M0,0 L11,11 M11,0 L0,11" Stroke="#EEEEEE" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Circle" Property="Background" Value="#454545"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </Button.Template>
       </Button>
-      <local:RouteMark Width="34" Height="34" Margin="0,0,10,0" Motion="False"/>
-      <TextBlock Text="Tunnelito" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center"/>
-      <TextBlock x:Name="ChangesVersion" Foreground="#BDBDBD" FontSize="15" VerticalAlignment="Center" Margin="10,5,0,0"/>
+      <Button x:Name="AboutSwitch" DockPanel.Dock="Right" Content="О программе" Style="{StaticResource Plain}" Foreground="#CCCCCC" Padding="10,4" Margin="0,0,8,0" Click="SwitchAboutPage"/>
+      <TextBlock x:Name="AboutTitle" Text="Что нового?" FontSize="21" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
      </DockPanel>
-     <WrapPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-      <Button x:Name="AboutUpdates" Content="Обновления" Click="AboutUpdatesClick" Margin="0,0,10,0"/>
-      <Button Content="Открыть папку данных" Click="OpenAboutFolder"/>
-     </WrapPanel>
      <ScrollViewer x:Name="ChangesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="0,0,12,0" TextBlock.Foreground="#CCCCCC" TextBlock.FontSize="14">
+      <StackPanel Margin="0,0,10,0">
        <StackPanel.Resources>
         <Style TargetType="TextBlock">
          <Setter Property="TextWrapping" Value="Wrap"/>
-         <Setter Property="LineHeight" Value="22"/>
+         <Setter Property="FontSize" Value="14"/>
+         <Setter Property="Foreground" Value="#CCCCCC"/>
+         <Setter Property="LineHeight" Value="20"/>
         </Style>
        </StackPanel.Resources>
-       <TextBlock Text="Что нового" FontSize="17" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,8"/>
-       <TextBlock Text="Проверяй отдельный сервер кнопкой «Пинг» или нажми на название группы, чтобы проверить все её серверы."/>
-       <TextBlock Margin="0,8,0,0" Text="Список соединений обновляется в фоне. При открытии вкладки сразу видны последние данные."/>
-       <TextBlock Margin="0,8,0,0" Text="В настройках можно выбрать резервный сервер и заблокировать доступ в интернет при обрыве VPN."/>
-       <Border Height="1" Background="#353535" Margin="0,17"/>
-       <TextBlock Text="Как работает Tunnelito" FontSize="17" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,8"/>
-       <TextBlock Text="VPN и zapret включаются отдельно. Правила действуют для всех профилей и подписок."/>
-       <TextBlock Margin="0,8,0,0" Text="Пинг проверяет доступ к сайтам, включая Discord HTTPS, Telegram Web и Steam API. Он не измеряет скорость загрузки игр и качество голосовой связи."/>
-       <TextBlock x:Name="AboutFolder" Foreground="#AAAAAA" Margin="0,12,0,0" FontSize="12"/>
+       <StackPanel x:Name="ReleaseHistory">
+        <TextBlock Text="1.1.1" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="14 декабря 2026 г." Foreground="#A5A5A5" Margin="0,1,0,5"/>
+        <TextBlock Text="Левый клик раскрывает или сворачивает группу. Чтобы проверить её серверы, нажми правой кнопкой и выбери «Пинг группы»."/>
+        <TextBlock Margin="0,10,0,0" Text="Импорт, проверка всех серверов и автовыбор переехали в меню «Действия с серверами». Пустую полосу внизу окна убрали."/>
+        <TextBlock Margin="0,10,0,0" Text="История версий и справка теперь открываются на отдельных страницах одного окна."/>
+        <Border Height="1" Background="#383838" Margin="0,16"/>
+        <TextBlock Text="1.1.0" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="14 декабря 2026 г." Foreground="#A5A5A5" Margin="0,1,0,5"/>
+        <TextBlock Text="В «Подписках и профилях» появилась кнопка «Пинг». Можно проверить один сервер, сохранив текущее подключение."/>
+        <TextBlock Margin="0,10,0,0" Text="Соединения собираются в фоне. При открытии вкладки уже видны последние данные."/>
+        <TextBlock Margin="0,10,0,0" Text="Из настроек теперь можно сразу открыть DNS, защиту и обновления."/>
+        <Border Height="1" Background="#383838" Margin="0,16"/>
+        <TextBlock Text="1.0.0" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="14 декабря 2026 г." Foreground="#A5A5A5" Margin="0,1,0,5"/>
+        <TextBlock Text="Подписку можно добавить из буфера обмена или по QR-коду. Для подключения доступны системный прокси и TUN."/>
+        <TextBlock Margin="0,10,0,0" Text="Если сервер перестанет отвечать, Tunnelito предупредит об этом. В настройках можно выбрать резервный сервер и включить защиту при обрыве VPN."/>
+       </StackPanel>
+       <StackPanel x:Name="AboutInfo" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+         <local:RouteMark Width="30" Height="30" Motion="False" Margin="0,0,8,0"/>
+         <TextBlock Text="Tunnelito" FontSize="18" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
+         <TextBlock x:Name="ChangesVersion" VerticalAlignment="Center" Margin="8,2,0,0"/>
+        </StackPanel>
+        <TextBlock Text="VPN и zapret включаются отдельно. Правила действуют для всех профилей и подписок."/>
+        <TextBlock Margin="0,12,0,0" Text="Чтобы проверить сервер, нажми «Пинг» в списке профилей. Для всей группы нажми на неё правой кнопкой и выбери «Пинг группы»."/>
+        <TextBlock Margin="0,12,0,0" Text="Проверка охватывает Discord HTTPS, Telegram Web и Steam API. Она не измеряет скорость загрузки игр и качество голосовой связи."/>
+        <TextBlock x:Name="AboutFolder" Foreground="#AAAAAA" Margin="0,16,0,12" FontSize="12"/>
+        <WrapPanel>
+         <Button x:Name="AboutUpdates" Content="Обновления" Click="AboutUpdatesClick" Margin="0,0,8,4"/>
+         <Button Content="Открыть папку данных" Click="OpenAboutFolder"/>
+        </WrapPanel>
+       </StackPanel>
       </StackPanel>
      </ScrollViewer>
     </DockPanel>

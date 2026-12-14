@@ -114,11 +114,22 @@ public partial class MainWindow
 
     }
 
+    void SwitchAboutPage(object sender,RoutedEventArgs e) => SetAboutPage(AboutInfo.Visibility!=Visibility.Visible);
+
+    void SetAboutPage(bool info)
+    {
+        AboutTitle.Text=info?"О программе":"Что нового?";
+        AboutSwitch.Content=info?"Что нового?":"О программе";
+        ReleaseHistory.Visibility=info?Visibility.Collapsed:Visibility.Visible;
+        AboutInfo.Visibility=info?Visibility.Visible:Visibility.Collapsed;
+        ChangesScroll.ScrollToTop();
+    }
+
     void ShowChanges(object sender, RoutedEventArgs e)
     {
         AboutFolder.Text=backend.ModernStore.Folder;
         AboutUpdates.Content=backend.ModernHasUpdate ? "Доступно обновление" : "Обновления";
-        ChangesScroll.ScrollToTop();
+        SetAboutPage(false);
         ChangesOverlay.BeginAnimation(OpacityProperty, null);
         ChangesOverlay.IsHitTestVisible = true;
         ChangesOverlay.Visibility = Visibility.Visible;

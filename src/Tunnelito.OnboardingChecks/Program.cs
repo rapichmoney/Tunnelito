@@ -658,6 +658,12 @@ static class Program
             Assert(!overlay.HasAnimatedProperties, "Motion is disabled");
         await Task.Delay(330);
         Capture("changes");
+        Click(Find<Button>("AboutSwitch"));
+        await Task.Delay(180);
+        Capture("about-info");
+        Click(Find<Button>("AboutSwitch"));
+        await Task.Delay(180);
+        Assert(Find<StackPanel>("ReleaseHistory").IsVisible, "History back");
         Click(Find<Button>("ChangesClose"));
         Assert(versionButton.IsEnabled && !overlay.IsHitTestVisible, "Navigation must resume immediately");
         for (int i = 0; i < 40 && overlay.IsVisible; i++) await Task.Delay(50);
@@ -690,7 +696,7 @@ static class Program
                     var bottom=(StackPanel)nav.Parent;
                     var tools = Find<StackPanel>("OrbitServerTools");
                     Assert(!tools.Children.OfType<Button>().Any(),"Action above server list");
-                    var actions = new[]{"SidebarPaste","SidebarAdd","OrbitAutoChoice","OrbitPingAll"}.Select(Find<Button>).ToArray();
+                    var actions = new[]{Find<Button>("ServerActions")};
                     Assert(actions.All(b=>bottom.IsAncestorOf(b) && b.IsVisible),"Server actions outside bottom menu");
                     foreach(var b in nav.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>()).Concat(actions).Where(b=>b.IsVisible))
                     {

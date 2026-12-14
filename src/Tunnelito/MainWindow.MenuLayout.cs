@@ -18,6 +18,32 @@ public partial class MainWindow
         back.Focus();
     }
 
+    void OpenServerActions(object sender,RoutedEventArgs e)
+    {
+        var menu=backend.ProfileAddMenu(PasteFromClipboard);
+        menu.Items.Add(new Separator());
+        var check=new MenuItem{Header=snapshotBusy?"Отменить проверку":"Проверить все серверы"};
+        var cancel=snapshotCancel;
+        check.Click+=async (_,_)=>{
+            if(cancel!=null)
+            {
+                if(ReferenceEquals(cancel,snapshotCancel))cancel.Cancel();
+                return;
+            }
+            await RunProbe(backend.ModernStore.Profiles.Where(IsOrbitServer).ToArray(),null);
+        };
+        menu.Items.Add(check);
+        var automatic=new MenuItem{Header=backend.ModernStore.Settings.AutoServer?
+            "Выключить автовыбор":"Включить автовыбор при подключении"};
+        automatic.Click+=OrbitAutoClick;
+        menu.Items.Add(automatic);
+        menu.PlacementTarget=ServerActions;
+        menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;
+        ServerActions.ContextMenu=menu;
+        menu.Closed+=(_,_)=>ServerActions.ContextMenu=null;
+        menu.IsOpen=true;
+    }
+
     void InitializeMenuLayout()
     {
         var bottom=(StackPanel)Navigation.Parent;
@@ -27,9 +53,9 @@ public partial class MainWindow
             if (button.Tag?.ToString()=="2") button.Content="Маршруты приложений";
             if (button.Tag?.ToString()=="1") button.Content="Подписки и профили";
         }
-        OrbitAutoChoice.ToolTip="Выбрать доступный сервер при следующем подключении";
+
         var buttons = Navigation.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>())
-            .Concat(new[]{ SidebarPaste, SidebarAdd, OrbitPingAll, OrbitAutoChoice }).ToArray();
+            .Append(ServerActions).ToArray();
         foreach (var button in buttons)
         {
             button.Height=38;

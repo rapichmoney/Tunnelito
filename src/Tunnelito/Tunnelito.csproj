@@ -8,8 +8,8 @@
     <TunnelitoEdition Condition="'$(TunnelitoEdition)' == ''">Public</TunnelitoEdition>
     <DefineConstants Condition="'$(TunnelitoEdition)' == 'Dev'">$(DefineConstants);TUNNELITO_DEV</DefineConstants>
     <UseWPF>true</UseWPF>
-    <Version>1.1.0</Version>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.1.1</Version>
+    <FileVersion>1.1.1.0</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
     <InformationalVersion Condition="'$(TunnelitoEdition)' == 'Dev'">$(Version)-Dev</InformationalVersion>
     <Product>Tunnelito</Product><Title>Tunnelito</Title><AssemblyTitle>Tunnelito</AssemblyTitle><Company>Tunnelito</Company><Description>Tunnelito — VPN и zapret</Description>

@@ -7,14 +7,19 @@ public partial class Workspace
 {
     void OpenProfileAddMenu(object sender, RoutedEventArgs e)
     {
+        var menu = ProfileAddMenu();
+        menu.PlacementTarget=(UIElement)sender; menu.IsOpen=true;
+    }
+    internal ContextMenu ProfileAddMenu(RoutedEventHandler? pasteAction=null)
+    {
         var menu = new ContextMenu();
         void Item(string name, RoutedEventHandler action) { var item = new MenuItem { Header=name }; item.Click += action; menu.Items.Add(item); }
-        Item("Вставить из буфера",Paste);
+        Item("Вставить из буфера",pasteAction ?? Paste);
         Item("Импортировать файл",ImportFile);
         Item("Добавить подписку",OpenSubscriptions);
         menu.Items.Add(new Separator());
         Item("Создать пустой профиль",NewProfile);
-        menu.PlacementTarget=(UIElement)sender; menu.IsOpen=true;
+        return menu;
     }
     void OpenProfileLibrary(object sender, RoutedEventArgs e) => Tabs.SelectedItem=ProfilesTab;
     void OpenProfilesConnection(object sender, RoutedEventArgs e) => Tabs.SelectedIndex=0;

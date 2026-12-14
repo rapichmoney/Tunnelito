@@ -66,6 +66,13 @@ static class Program
                 Check(window.FindName("KillSwitchRelease") is Button,mode+" kill switch has an explicit recovery action");
                 if(mode=="orbit")
                 {
+                    Check(((Border)window.FindName("NormalFooter")).ActualHeight==0,"No empty bottom strip");
+                    var serverActions=(Button)window.FindName("ServerActions");
+                    serverActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Pump();
+                    Check(serverActions.ContextMenu is {IsOpen:true} && serverActions.ContextMenu.Items.OfType<MenuItem>().Count()==6,"Server actions require explicit menu selection");
+                    serverActions.ContextMenu!.IsOpen=false;
+                    Pump();
                     var navigation=(StackPanel)window.FindName("Navigation");
                     var navigationBlock=(StackPanel)navigation.Parent;
                     Check(DockPanel.GetDock(navigationBlock)==Dock.Bottom&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Name=="VersionButton"),"All sidebar navigation and settings share one bottom block");
@@ -163,7 +170,13 @@ static class Program
                     Check(box.Children[1].Visibility==Visibility.Collapsed && ConnectionSnapshots.Get(backend.ModernStore,groupA)==null,"Arrow collapses without probing");
                     ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump();
-                    Check(ConnectionSnapshots.Get(backend.ModernStore,groupA)!=null && ConnectionSnapshots.Get(backend.ModernStore,groupB)!=null && ConnectionSnapshots.Get(backend.ModernStore,fast)==null,"Group click checks only its servers");
+                    Check(box.Children[1].Visibility==Visibility.Visible && ConnectionSnapshots.Get(backend.ModernStore,groupA)==null,"Left click only expands");
+                    var groupMenu=((Button)strip.Children[1]).ContextMenu!;
+                    var action=(MenuItem)groupMenu.Items[0];
+                    Check(action.Header.ToString()=="Пинг группы","Group context menu");
+                    action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Pump();
+                    Check(ConnectionSnapshots.Get(backend.ModernStore,groupA)!=null && ConnectionSnapshots.Get(backend.ModernStore,groupB)!=null && ConnectionSnapshots.Get(backend.ModernStore,fast)==null,"Context ping checks only group servers");
                     backend.ModernStore.Profiles.Remove(groupA);
                     backend.ModernStore.Profiles.Remove(groupB);
                     search.Clear();
@@ -176,7 +189,13 @@ static class Program
                 versionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Pump();
                 var about=(Grid)window.FindName("ChangesOverlay");
-                Check(about.IsVisible && Tree<TextBlock>(about).Any(t=>t.Text=="Что нового") &&
+                var switchPage=(Button)window.FindName("AboutSwitch");
+                var releases=(StackPanel)window.FindName("ReleaseHistory");
+                Check(about.IsVisible && releases.IsVisible && !((Button)window.FindName("AboutUpdates")).IsVisible &&
+                    Tree<TextBlock>(releases).First().Text==AppUpdates.CurrentVersion && Tree<TextBlock>(releases).Any(t=>t.Text=="1.0.0") && Tree<TextBlock>(releases).Any(t=>t.Text=="1.1.0"),mode+" version history first");
+                switchPage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump();
+                Check(!releases.IsVisible && ((Button)window.FindName("AboutUpdates")).IsVisible &&
                     Tree<Button>(about).Any(b=>b.Content?.ToString()=="Открыть папку данных"),mode+" About shows changes and data-folder action");
                 Check(Tree<TextBlock>(about).Any(t=>t.Text.Contains("Discord HTTPS")&&t.Text.Contains("Telegram Web")&&t.Text.Contains("Steam API")),mode+" About explains service checks");
                 ((Button)window.FindName("AboutUpdates")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -102,7 +102,7 @@ public partial class MainWindow
         OrbitZapretPower.IsEnabled=!busy;OrbitZapretPower.Content=session.ZapretRunning?"Выключить zapret":"Включить zapret";
         OrbitVpnModes.Visibility=orbitComponent=="vpn"?Visibility.Visible:Visibility.Collapsed;OrbitZapretPower.Visibility=orbitComponent=="zapret"?Visibility.Visible:Visibility.Collapsed;
         OrbitPaint(OrbitVpnTab,BackgroundProperty,orbitComponent=="vpn"?"#303030":"#101010");OrbitPaint(OrbitZapretTab,BackgroundProperty,orbitComponent=="zapret"?"#303030":"#101010");
-        PositionOrbitMode(mode);OrbitAutoChoice.Content=store.Settings.AutoServer?"Автовыбор включён":"Автовыбор при подключении";
+        PositionOrbitMode(mode);
         OrbitPresetChoice.Content=RoutingPresets.Label(store.Settings.RoutingPreset);
         OrbitUpdateStatus.Text=backend.ModernHasUpdate?"Доступна версия "+backend.ModernUpdateVersion:"Tunnelito "+AppUpdates.CurrentVersion+" · GitHub";
         foreach(var pair in orbitRows)
@@ -152,31 +152,35 @@ public partial class MainWindow
             bool active = probingGroup == group.Key;
             if (active)
             {
-                count.Text = $"{groupCompleted}/{groupTotal}  ×";
+                count.Text = $"{groupCompleted}/{groupTotal}";
                 count.Foreground = Brushes.LightCoral;
             }
-            else count.Text = "Пинг · " + count.Text;
             count.Margin = new Thickness(6,0,0,0);
-            var ping = new Button
+            var heading = new Button
             {
-                Content = header, Style = (Style)FindResource("Plain"),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0,9,10,9),
-                ToolTip = active ? "Отменить проверку" : "Проверить все серверы группы «" + group.Key + "»",
-                IsEnabled = !snapshotBusy || active
+                Content=header, Style=(Style)FindResource("Plain"),
+                HorizontalContentAlignment=HorizontalAlignment.Stretch, Padding=new Thickness(0,9,10,9),
+                ToolTip="Нажми, чтобы раскрыть или свернуть группу. Правая кнопка — пинг группы."
             };
-            System.Windows.Automation.AutomationProperties.SetName(ping, ping.ToolTip.ToString());
-            System.Windows.Automation.AutomationProperties.SetName(toggle, "Раскрыть или свернуть " + group.Key);
-            ping.Click += async (_, _) =>
-            {
-                if (snapshotBusy)
+            System.Windows.Automation.AutomationProperties.SetName(heading,group.Key);
+            System.Windows.Automation.AutomationProperties.SetName(toggle,"Раскрыть или свернуть "+group.Key);
+            heading.Click+=(_,_)=>toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu=new ContextMenu();
+            var ping=new MenuItem{Header=active?"Отменить проверку":"Пинг группы",IsEnabled=!snapshotBusy || active};
+            var cancel=snapshotCancel;
+            ping.Click+=async (_,_)=>{
+                if(active)
                 {
-                    if (probingGroup == group.Key) snapshotCancel?.Cancel();
+                    if(ReferenceEquals(cancel,snapshotCancel))cancel?.Cancel();
                     return;
                 }
-                orbitCollapsed.Remove(group.Key);
-                await RunProbe(GroupTargets(group.Key), group.Key);
+                if(!snapshotBusy)await RunProbe(GroupTargets(group.Key),group.Key);
             };
-            strip.Children.Add(ping);
+            menu.Items.Add(ping);
+            strip.ContextMenu=menu;
+            heading.ContextMenu=menu;
+            toggle.ContextMenu=menu;
+            strip.Children.Add(heading);
             box.Children.Add(strip);
             box.Children.Add(body);
             foreach(var profile in ServerLatencyOrder.Sort(group,latencyMilliseconds,backend.ModernStore.Settings.ServerLatencyDescending))

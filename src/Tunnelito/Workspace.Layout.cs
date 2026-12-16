@@ -44,8 +44,10 @@ public partial class Workspace
     void ShowLogClick(object sender, RoutedEventArgs e) => UpdateLogLayout();
     void UpdateLogLayout()
     {
-        bool visible = ShowLog.IsChecked == true;
-        ContentGrid.RowDefinitions[4].Height = new GridLength(visible ? 140 : 40);
+        bool updates = Tabs.SelectedIndex == 6;
+        UpdateNotices.Visibility = WorkspaceJournal.Visibility = updates ? Visibility.Collapsed : Visibility.Visible;
+        bool visible = !updates && ShowLog.IsChecked == true;
+        ContentGrid.RowDefinitions[4].Height = new GridLength(updates ? 0 : visible ? 140 : 40);
         ContentGrid.RowDefinitions[3].Height = new GridLength(visible ? 8 : 0);
         Log.Visibility = LogSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }

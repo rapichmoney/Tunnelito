@@ -181,6 +181,20 @@ foreach (var name in new[] { "winws.exe", "cygwin1.dll", "WinDivert.dll", "WinDi
 var flowExe = Path.Combine(flowBin, "winws.exe");
 Check(ComponentUpdates.FlowsealExecutable(Path.GetDirectoryName(flowBin)!) == flowExe, "Flowseal archive resolves bin executable and dependencies");
 var flowReceipt = new ComponentInstall("flowseal:1.10.3", flowExe, "", DateTimeOffset.UtcNow);
+var picks=ZapretSetup.Candidates([new("A","one"),new("B","two"),new("C","one")],"two");
+Check(picks.Length==2 && picks[0].Name=="B","Setup tries saved strategy first and excludes duplicates");
+int tries=0;
+var picked=await ZapretSetup.Select(picks,s=>Task.FromResult(++tries==1),_=>{},default);
+Check(tries==1 && picked.Name=="B","Setup stops after the first working strategy");
+var fallbackPick=await ZapretSetup.Select(picks,s=>Task.FromResult(s.Name=="A"),_=>{},default);
+Check(fallbackPick.Name=="A","Setup continues after failed candidate");
+try{await ZapretSetup.Select(picks,_=>Task.FromResult(false),_=>{},default);throw new Exception("Expected setup failure");}
+catch(InvalidOperationException){Check(true,"Failed setup does not return a strategy");}
+try{await ZapretSetup.Select(picks,_=>throw new Exception("Probe after cancellation"),_=>{},new CancellationToken(true));}
+catch(OperationCanceledException){Check(true,"Cancelled setup never starts a probe");}
+var flowVersions = System.Text.Json.Nodes.JsonNode.Parse("""[{"tag_name":"2.0.0"},{"tag_name":"1.11.0","draft":true},{"tag_name":"1.12.0","prerelease":true},{"tag_name":"1.9.9"},{"tag_name":"1.10.4"}]""")!.AsArray();
+Check(ComponentUpdates.CompatibleFlowseal(flowVersions)?["tag_name"]?.ToString() == "2.0.0", "Flowseal picks stable winws2 across major transition");
+Check(ComponentUpdates.CompatibleFlowseal(new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["tag_name"]="3.0.0" })) == null, "unrecognized future engines are not offered");
 Check(!ComponentUpdates.FlowsealRelease(flowRelease, flowExe, flowReceipt).Available, "Same Flowseal release does not trigger repeat installation");
 Check(ComponentUpdates.FlowsealRelease(flowRelease, flowExe, flowReceipt with { Revision = "flowseal:1.10.2" }).Available, "Older managed Flowseal release receives update offer");
 Check(!ComponentUpdates.FlowsealRelease(flowRelease, flowExe, flowReceipt with { Revision = "flowseal:1.11.0" }).Available, "Newer managed Flowseal release never downgraded");
@@ -535,6 +549,32 @@ using var updateClient = new System.Net.Http.HttpClient(new ReleaseHttpHandler(r
     if (request.RequestUri!.Host == "api.github.com") { releaseRequests++; return new(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(releaseFixture.ToJsonString()) }; }
     installerRequests++; return new(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(updateBytes) };
 }));
+var releaseGate=new ReleaseMetadata();
+int metadataRequests=0;
+using(var limitedClient=new System.Net.Http.HttpClient(new ReleaseHttpHandler(request=>{
+    metadataRequests++;
+    var response=new System.Net.Http.HttpResponseMessage(HttpStatusCode.Forbidden);
+    response.Headers.Add("X-RateLimit-Remaining","0");
+    response.Headers.Add("X-RateLimit-Reset",DateTimeOffset.UtcNow.AddMinutes(6).ToUnixTimeSeconds().ToString());
+    return response;
+})))
+{
+    for(int index=0;index<5;index++)
+    {
+        try{await releaseGate.Read(limitedClient,"https://api.github.com/repos/test/"+index,default);throw new Exception("Missing limit");}
+        catch(ReleaseLimit e){Check(e.Until>DateTimeOffset.UtcNow.AddMinutes(5),"Limit respects reset time");}
+    }
+    Check(metadataRequests==1,"One limit stops all subsequent metadata requests");
+}
+using(var cachedClient=new System.Net.Http.HttpClient(new ReleaseHttpHandler(_=>{
+    metadataRequests++;
+    return new System.Net.Http.HttpResponseMessage(HttpStatusCode.OK){Content=new System.Net.Http.StringContent("{}")};
+})))
+{
+    var gate=new ReleaseMetadata();
+    await Task.WhenAll(Enumerable.Range(0,5).Select(_=>gate.Read(cachedClient,"https://api.github.com/repos/test/latest",default)));
+    Check(metadataRequests==2,"Repeated metadata checks use one request");
+}
 var appUpdater = new AppUpdates(updateClient);
 var checkedRelease = await appUpdater.Check("rapichmoney/Tunnelito", "0.8.0", CancellationToken.None);
 Check(releaseRequests == 1 && installerRequests == 0, "App update checks download metadata only");

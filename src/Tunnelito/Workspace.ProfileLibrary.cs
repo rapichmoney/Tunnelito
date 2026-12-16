@@ -10,11 +10,14 @@ public partial class Workspace
         var menu = ProfileAddMenu();
         menu.PlacementTarget=(UIElement)sender; menu.IsOpen=true;
     }
-    internal ContextMenu ProfileAddMenu(RoutedEventHandler? pasteAction=null)
+    internal void SidebarImportFile(object sender,RoutedEventArgs e)=>ImportFile(sender,e);
+    internal void SidebarSubscription(object sender,RoutedEventArgs e)=>OpenSubscriptions(sender,e);
+    internal void SidebarCreateProfile(object sender,RoutedEventArgs e)=>NewProfile(sender,e);
+    ContextMenu ProfileAddMenu()
     {
         var menu = new ContextMenu();
         void Item(string name, RoutedEventHandler action) { var item = new MenuItem { Header=name }; item.Click += action; menu.Items.Add(item); }
-        Item("Вставить из буфера",pasteAction ?? Paste);
+        Item("Вставить из буфера",Paste);
         Item("Импортировать файл",ImportFile);
         Item("Добавить подписку",OpenSubscriptions);
         menu.Items.Add(new Separator());

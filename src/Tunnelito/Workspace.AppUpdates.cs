@@ -11,26 +11,73 @@ public partial class Workspace
     string EffectiveAppRepository => AppUpdates.DefaultRepository;
     void InitializeAppUpdates()
     {
-        AppRepository.Text = EffectiveAppRepository; AppRepository.IsReadOnly = true;
+        AppUpdateStatus.Text = "Версия " + AppUpdates.CurrentVersion; AppRepository.Text = EffectiveAppRepository; AppRepository.IsReadOnly = true;
         if (string.IsNullOrWhiteSpace(EffectiveAppRepository)) AppUpdateStatus.Text = "Репозиторий не указан. Проверка обновлений Tunnelito пока отключена.";
     }
+    bool checkingRelease;
+    long nextReleasePoll, nextMetadataAttempt;
+    internal Task PollRelease(CancellationToken token,bool activated=false) =>
+        PollReleaseCore(token,activated,AppUpdates.LatestTag,
+            ct=>new AppUpdates().Check(EffectiveAppRepository,AppUpdates.CurrentVersion,ct));
+
+    async Task PollReleaseCore(CancellationToken token,bool activated,
+        Func<CancellationToken,Task<string?>> latest,Func<CancellationToken,Task<AppRelease>> fetch)
+    {
+        long now=Environment.TickCount64;
+        if (!updateTimer.IsEnabled || closing || !store.Settings.CheckComponentUpdates ||
+            checkingRelease || updatesBusy || installingUpdate || askingUpdate ||
+            now < nextReleasePoll - (activated ? 45000 : 0)) return;
+        checkingRelease=true;
+        nextReleasePoll=now+60000;
+        var generation=updateCancel;
+
+        bool Current() => !token.IsCancellationRequested && !closing && updateTimer.IsEnabled && store.Settings.CheckComponentUpdates &&
+            !updatesBusy && !installingUpdate && !askingUpdate && generation==updateCancel;
+        try
+        {
+            var tag=await latest(token);
+            if (!Current() || tag==null || tag==appRelease?.Version ||
+                Version.Parse(tag)<=Version.Parse(AppUpdates.CurrentVersion) || now<nextMetadataAttempt) return;
+            nextMetadataAttempt=now+120000;
+            var release=await fetch(token);
+            if (!Current() || !release.Available) return;
+            nextMetadataAttempt=0;
+            appRelease=release;
+            DisplayRelease(release);
+            RefreshUpdateButtons();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or IOException or
+            InvalidDataException or FormatException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            nextReleasePoll=now+180000;
+        }
+        finally { checkingRelease=false; }
+    }
+
+    void DisplayRelease(AppRelease appRelease)
+    {
+        AppUpdateStatus.Text = appRelease.Available ? "Доступна версия " + appRelease.Version : "Установлена актуальная версия " + AppUpdates.CurrentVersion;
+        var heading = "Tunnelito " + appRelease.Version;
+        AppReleaseTitle.Text = appRelease.Title.Equals(heading, StringComparison.OrdinalIgnoreCase) ? heading : heading + " — " + appRelease.Title;
+        AppReleaseSummary.Text = AppUpdates.PlainText(appRelease.Notes, 220);
+        AppReleaseNotes.Text = appRelease.Notes.Length > 0 ? appRelease.Notes : "Описание изменений не опубликовано.";
+        AppReleaseBanner.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
+        AppNotesPanel.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     async Task<bool> CheckAppUpdates(CancellationToken cancellation)
     {
-        appRelease = null; AppReleaseBanner.Visibility = AppNotesPanel.Visibility = Visibility.Collapsed;
+
         if (string.IsNullOrWhiteSpace(EffectiveAppRepository)) { AppUpdateStatus.Text = "Репозиторий не указан. Проверка обновлений Tunnelito пока отключена."; return true; }
         try
         {
             appRelease = await new AppUpdates().Check(EffectiveAppRepository, AppUpdates.CurrentVersion, cancellation);
-            AppUpdateStatus.Text = appRelease.Available ? "Доступна версия " + appRelease.Version : "Установлена актуальная версия " + AppUpdates.CurrentVersion;
-            var heading = "Tunnelito " + appRelease.Version;
-            AppReleaseTitle.Text = appRelease.Title.Equals(heading, StringComparison.OrdinalIgnoreCase) ? heading : heading + " — " + appRelease.Title;
-            AppReleaseSummary.Text = AppUpdates.PlainText(appRelease.Notes, 220);
-            AppReleaseNotes.Text = appRelease.Notes.Length > 0 ? appRelease.Notes : "Описание изменений не опубликовано.";
-            AppReleaseBanner.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
-            AppNotesPanel.Visibility = appRelease.Available ? Visibility.Visible : Visibility.Collapsed;
+            DisplayRelease(appRelease);
             return true;
         }
-        catch (Exception ex) when (!cancellation.IsCancellationRequested) { AppUpdateStatus.Text = "Не удалось проверить Tunnelito: " + ex.Message; AppNotesPanel.Visibility = Visibility.Collapsed; return false; }
+        catch(ReleaseLimit){throw;}
+        catch (Exception ex) when (!cancellation.IsCancellationRequested) { appRelease=null; AppReleaseBanner.Visibility=Visibility.Collapsed; AppUpdateStatus.Text = "Не удалось проверить Tunnelito: " + ex.Message; AppNotesPanel.Visibility = Visibility.Collapsed; return false; }
     }
     void SaveAppRepositoryClick(object sender, RoutedEventArgs e) => Safe(async () =>
     {

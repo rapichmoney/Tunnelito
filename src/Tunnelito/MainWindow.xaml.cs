@@ -104,7 +104,9 @@ public partial class MainWindow : Window
         }
         StateChanged += (_,_) => VisibilityChanged();
         IsVisibleChanged += (_,_) => VisibilityChanged();
+        Activated+=(_,_)=>{if(!leaving) _=backend.PollRelease(lifetime.Token,activated:true);};
         refresh.Tick+=(_,_)=>{
+            if(!leaving) _=backend.PollRelease(lifetime.Token);
             if (backend.CanOfferUpdate && !leaving)
             {
                 if (IsVisible && WindowState != WindowState.Minimized && IsActive && !quiet && !ChangesOverlay.IsVisible)
@@ -124,7 +126,7 @@ public partial class MainWindow : Window
             }
             MonitorServer();
         };
-        Closed+=(_,_)=>{leaving=true;desktopNotice?.Close();refresh.Stop();lifetime.Cancel();};
+        Closed+=(_,_)=>{StopDrawerFrames();leaving=true;desktopNotice?.Close();refresh.Stop();lifetime.Cancel();};
     }
     void Ready(object sender,RoutedEventArgs e)
     {

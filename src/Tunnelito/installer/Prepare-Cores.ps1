@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$PublishDir)
+param([Parameter(Mandatory=$true)][string]$PublishDir)
 $ErrorActionPreference = 'Stop'
 $PublishDir = (Resolve-Path -LiteralPath $PublishDir).Path
 $cache = Join-Path $PSScriptRoot 'core-cache'
@@ -32,8 +32,14 @@ foreach ($core in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'cores.lock
     }
     $license = Join-Path $folder 'UPSTREAM-LICENSE.txt'
     if (!(Test-Path -LiteralPath $license)) {
-        $metadata = Invoke-RestMethod -Uri ('https://api.github.com/repos/'+$core.Repository+'/license?ref='+[uri]::EscapeDataString($core.Version)) -Headers @{'User-Agent'='Tunnelito-Builder'}
-        [IO.File]::WriteAllBytes($license,[Convert]::FromBase64String($metadata.content))
+        $cachedLicense = Join-Path $cache ($core.Sha256 + '.license')
+        if (Test-Path -LiteralPath $cachedLicense) {
+            Copy-Item -LiteralPath $cachedLicense -Destination $license
+        } else {
+            $metadata = Invoke-RestMethod -Uri ('https://api.github.com/repos/'+$core.Repository+'/license?ref='+[uri]::EscapeDataString($core.Version)) -Headers @{'User-Agent'='Tunnelito-Builder'}
+            [IO.File]::WriteAllBytes($license,[Convert]::FromBase64String($metadata.content))
+            Copy-Item -LiteralPath $license -Destination $cachedLicense
+        }
     }
     $notice = 'Source: https://github.com/'+$core.Repository+'/tree/'+$core.Version+[Environment]::NewLine+'Release: '+$core.Url+[Environment]::NewLine+'Archive SHA256: '+$core.Sha256
     [IO.File]::WriteAllText((Join-Path $folder 'SOURCE.txt'),$notice)

@@ -600,7 +600,20 @@ static class Program
             var canOffer = typeof(Workspace).GetProperty("CanOfferUpdate", flags)!;
             var mock = new AppRelease(AppUpdates.DefaultRepository, "2.0.0", "Tunnelito", "Теперь можно проверить серверы одной группы. Нажми на её название в списке слева.", "",
                 new UpdateFile("test.exe", "https://example.invalid", 1, ""), true);
-            field.SetValue(host, mock);
+            var timer=(DispatcherTimer)typeof(Workspace).GetField("updateTimer",flags)!.GetValue(host)!;
+            int probes=0,reads=0;
+            Func<CancellationToken,Task<string?>> latest=_=>{ probes++; return Task.FromResult<string?>(mock.Version); };
+            Func<CancellationToken,Task<AppRelease>> fetch=_=>{ reads++; return Task.FromResult(mock); };
+            Task Poll()=> (Task)typeof(Workspace).GetMethod("PollReleaseCore",flags)!.Invoke(host,
+                new object[]{CancellationToken.None,true,latest,fetch})!;
+            await Poll();
+            Assert(probes==0,"Disabled update check");
+            host.ModernStore.Settings.CheckComponentUpdates=true;
+            timer.Start();
+            try { await Poll(); await Poll(); }
+            finally { timer.Stop(); host.ModernStore.Settings.CheckComponentUpdates=false; }
+            Assert(probes==1 && reads==1,"Automatic release detection and throttle");
+            Console.WriteLine("PASS background release discovery, disabled setting and activation throttle");
             Assert((bool)canOffer.GetValue(host)!, "No offer");
             bool shown = false;
             _ = window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -704,7 +717,7 @@ static class Program
                         var hit=window.InputHitTest(center) as DependencyObject;
                         Assert(hit!=null && (hit==b || b.IsAncestorOf(hit)), $"Hidden navigation {b.Content} at {scale}");
                     }
-                    var list=(ScrollViewer)((DockPanel)bottom.Parent).Children.OfType<ScrollViewer>().Single();
+                    var list=(ScrollViewer)Find<ScrollViewer>("ServerListScroll");
                     Assert(list.ViewportHeight>=96,$"Server list clipped at {scale}");
                 }
                 Capture(scenario + "-layout-" + (int)(100*scale));
@@ -751,7 +764,53 @@ static class Program
             Assert(!Bounds(sort).IntersectsWith(Bounds(probe)), "Latency control overlaps sorting");
         }
         await Task.Delay(350);
+        if (configured)
+        {
+            var actions=Find<Button>("ServerActions");
+            Click(actions);
+            await Task.Delay(400);
+            var menu=Find<Border>("ServerActionPanel");
+            var sidebar=Find<Border>("OrbitSidebar");
+            var origin=menu.TranslatePoint(new Point(),sidebar);
+            Assert(menu.IsVisible && origin.X>=0 && origin.Y>=0 && origin.X+menu.ActualWidth<=sidebar.ActualWidth &&
+                Math.Abs(menu.ActualWidth-actions.ActualWidth)<1,"Inline actions fit sidebar");
+            Capture("server-actions");
+            Click(actions);
+            Assert(!menu.IsVisible,"Actions close on second click");
+        }
         Capture(scenario + "-profiles");
+        if (configured)
+        {
+            await Task.Delay(500); // let the PNG capture finish rendering
+            var settingsButton=Find<Button>("OrbitSettingsButton");
+            var panel=Find<Border>("OrbitSettingsDrawer");
+            double Offset()=>((TranslateTransform)panel.RenderTransform).X;
+            var samples=new List<double>();
+            void SampleDrawer(object? sender,EventArgs e)=>samples.Add(Offset());
+            Click(settingsButton);
+            bool reduced=Environment.GetCommandLineArgs().Contains("--reduced-motion");
+            Assert(Math.Abs(Offset()-(reduced?0:panel.Width))<1,"Drawer starts at viewport edge");
+            CompositionTarget.Rendering+=SampleDrawer;
+            try { for(int i=0;i<80 && Offset()!=0;i++) await Task.Delay(25); }
+            finally { CompositionTarget.Rendering-=SampleDrawer; }
+            var frames=samples.Where(x=>x>0 && x<panel.Width).Distinct().ToArray();
+            Console.WriteLine("Drawer positions: "+string.Join(",",frames.Select(x=>Math.Round(x))));
+            Assert(panel.IsVisible && Offset()==0 && (reduced ? frames.Length==0 :
+                frames.Length>=3 && frames.SequenceEqual(frames.OrderByDescending(x=>x))),"Continuous drawer opening");
+            Click(settingsButton);
+            for(int i=0;i<60 && Offset()==0;i++) await Task.Delay(10);
+            double midway=Offset();
+            Assert(reduced || (midway>0 && midway<panel.Width),"Reverse during close");
+            Click(settingsButton);
+            Console.WriteLine($"Reverse {midway} => {Offset()}");
+            Assert(reduced || Math.Abs(Offset()-midway)<1,"Reversal must preserve current position");
+            for(int i=0;i<80 && Offset()!=0;i++) await Task.Delay(25);
+            Assert(panel.IsVisible && Offset()==0 && panel.IsHitTestVisible,"Reopened settings stay visible");
+            Click(settingsButton);
+            for(int i=0;i<80 && panel.IsVisible;i++) await Task.Delay(25);
+            Assert(!panel.IsVisible,"Drawer fully closed");
+            Console.WriteLine("PASS profiles drawer, reversal and close");
+        }
         await FollowTransition(Find<Button>("HomeNav"),"OrbitHome");
         Visible("OrbitHome");
         if (!configured) Click(Find<Button>("WelcomeMenu"));

@@ -56,19 +56,10 @@ public static class PendingUpdates
                 {
                     if(pending.Id=="zapret")
                     {
-                        // Rebind only paths belonging to the previous distribution.
-                        var oldBin=Path.GetDirectoryName(old);var newBin=Path.GetDirectoryName(exe)!;
-                        if(!string.IsNullOrEmpty(oldBin)) { store.Settings.ZapretArgs=oldArgs.Replace(oldBin,newBin,StringComparison.OrdinalIgnoreCase);store.Settings.StrategyList=oldStrategies.Replace(oldBin,newBin,StringComparison.OrdinalIgnoreCase); }
-                        if(string.IsNullOrWhiteSpace(store.Settings.ZapretArgs))
-                        {
-                            var strategies=FlowsealStrategies.Load(exe);
-                            store.Settings.ZapretArgs=strategies[0].Arguments;
-                            if(string.IsNullOrWhiteSpace(store.Settings.StrategyList))store.Settings.StrategyList=FlowsealStrategies.Format(strategies);
-                        }
-                        store.Settings.ZapretExe=exe;
+                        Flowseal2.Bind(store.Settings,exe);
                     }
                     else store.Settings.Engines[pending.Id]=exe;
-                    store.Settings.ComponentInstalls[pending.Id]=new(pending.Revision,exe,old,DateTimeOffset.UtcNow);store.Save();
+                    store.Settings.ComponentInstalls[pending.Id]=new(pending.Revision,exe,old,DateTimeOffset.UtcNow,pending.Id=="zapret"?oldArgs:null,pending.Id=="zapret"?oldStrategies:null);store.Save();
                 }
                 catch
                 {

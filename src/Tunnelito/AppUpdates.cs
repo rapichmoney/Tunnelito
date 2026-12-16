@@ -48,6 +48,26 @@ public sealed class AppUpdates
         if (!Regex.IsMatch(tag, @"^v?\d+\.\d+\.\d+$") || !Version.TryParse(tag.TrimStart('v'), out _)) throw new InvalidDataException("Некорректная версия Tunnelito в релизе.");
         return tag.TrimStart('v');
     }
+    static readonly HttpClient ReleaseRedirect = new(new HttpClientHandler { AllowAutoRedirect=false })
+    {
+        Timeout=TimeSpan.FromSeconds(10)
+    };
+
+    // The redirect is only a hint. Check() still validates the release and its installer.
+    public static async Task<string?> LatestTag(CancellationToken token)
+    {
+        var prefix=$"https://github.com/{DefaultRepository}/releases/";
+        using var request=new HttpRequestMessage(HttpMethod.Head,prefix+"latest");
+        request.Headers.UserAgent.ParseAdd("Tunnelito-Updater/"+CurrentVersion);
+        using var response=await ReleaseRedirect.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
+        if ((int)response.StatusCode is not (301 or 302 or 307 or 308) ||
+            response.Headers.Location is not { } location) return null;
+        var link=new Uri(request.RequestUri!,location).AbsoluteUri;
+        string tags=prefix+"tag/";
+        if (!link.StartsWith(tags,StringComparison.OrdinalIgnoreCase)) return null;
+        return VersionText(link[tags.Length..]);
+    }
+
     public static AppRelease Parse(JsonObject release, string repository, string current)
     {
         repository = Repository(repository);
@@ -80,12 +100,9 @@ public sealed class AppUpdates
         if (!TrustedRepository(repository)) throw new InvalidDataException("Источник Tunnelito закреплён в приложении.");
         repository=DefaultRepository;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation); timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        using var response = await http.GetAsync($"https://api.github.com/repos/{repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
-        using var memory = new MemoryStream(); var buffer = new byte[65536]; int read;
-        while ((read = await stream.ReadAsync(buffer, timeout.Token)) > 0) { if (memory.Length + read > 1_000_000) throw new InvalidDataException("Описание релиза превышает допустимый размер."); memory.Write(buffer, 0, read); }
-        return Parse(JsonTools.Object(System.Text.Encoding.UTF8.GetString(memory.ToArray())), repository, current);
+        var metadata=ReferenceEquals(http,SharedClient)?ReleaseMetadata.Shared:new ReleaseMetadata();
+        var json=await metadata.Read(http,$"https://api.github.com/repos/{repository}/releases/latest",timeout.Token,1_000_000);
+        return Parse(JsonTools.Object(json),repository,current);
     }
     public async Task<string> Download(AppRelease release, string dataFolder, Action<string> progress, CancellationToken cancellation)
     {

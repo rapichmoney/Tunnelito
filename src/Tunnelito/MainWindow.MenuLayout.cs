@@ -18,34 +18,77 @@ public partial class MainWindow
         back.Focus();
     }
 
+    void CloseServerActions()
+    {
+        if (ServerActionPanel.Visibility!=Visibility.Visible) return;
+        if (ServerActionPanel.IsKeyboardFocusWithin) ServerActions.Focus();
+        ServerActionPanel.Visibility=Visibility.Collapsed;
+        ActionArrow.RenderTransform=Transform.Identity;
+        ServerActionList.Children.Clear();
+    }
+
     void OpenServerActions(object sender,RoutedEventArgs e)
     {
-        var menu=backend.ProfileAddMenu(PasteFromClipboard);
-        menu.Items.Add(new Separator());
-        var check=new MenuItem{Header=snapshotBusy?"Отменить проверку":"Проверить все серверы"};
+        if (ServerActionPanel.IsVisible) { CloseServerActions(); return; }
+        void Item(string title,string icon,RoutedEventHandler action,string hint="",bool enabled=false)
+        {
+            var row=new DockPanel();
+            var color=enabled ? new SolidColorBrush(Color.FromRgb(117,199,147)) : (Brush)FindResource("Muted");
+            var glyph=new System.Windows.Shapes.Path
+            {
+                Data=Geometry.Parse(icon), Stroke=color, StrokeThickness=1.5,
+                StrokeLineJoin=PenLineJoin.Round, StrokeStartLineCap=PenLineCap.Round, StrokeEndLineCap=PenLineCap.Round,
+                Width=21,Height=21,Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center
+            };
+            row.Children.Add(glyph);
+            if (hint.Length>0)
+            {
+                var label=new TextBlock{Text=hint,Foreground=color,FontSize=12,VerticalAlignment=VerticalAlignment.Center};
+                DockPanel.SetDock(label,Dock.Right);
+                row.Children.Add(label);
+            }
+            row.Children.Add(new TextBlock{Text=title,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap});
+            var button=new Button{Content=row,Style=(Style)FindResource("Plain"),MinHeight=38,
+                HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(9,5,9,5)};
+            System.Windows.Automation.AutomationProperties.SetName(button,title+" "+hint);
+            button.Click+=(source,args)=>{CloseServerActions();action(source,args);};
+            ServerActionList.Children.Add(button);
+        }
+        Item("Вставить из буфера","M7,4 H4 V18 H16 V4 H13 M7,2 H13 V6 H7 Z M7,10 H13 M7,14 H11",PasteFromClipboard,"Ctrl+V");
+        Item("Импорт из файла","M4,2 H12 L17,7 V18 H4 Z M12,2 V7 H17 M7,11 H13 M7,14 H12",backend.SidebarImportFile);
+        Item("Добавить подписку","M8,6 L10,4 A4,4 0 0 1 16,10 L14,12 M6,8 L4,10 A4,4 0 0 0 10,16 L12,14 M7,13 L13,7",backend.SidebarSubscription);
+        Item("Создать профиль","M10,3 V17 M3,10 H17",backend.SidebarCreateProfile);
+        ServerActionList.Children.Add(new Border{Height=1,Background=new SolidColorBrush(Color.FromRgb(51,51,51)),Margin=new Thickness(10,5,10,5)});
         var cancel=snapshotCancel;
-        check.Click+=async (_,_)=>{
+        Item(snapshotBusy?"Отменить проверку":"Проверить все серверы","M1,10 H5 L8,3 L12,17 L15,10 H19",async (_,_)=>{
             if(cancel!=null)
             {
                 if(ReferenceEquals(cancel,snapshotCancel))cancel.Cancel();
                 return;
             }
             await RunProbe(backend.ModernStore.Profiles.Where(IsOrbitServer).ToArray(),null);
-        };
-        menu.Items.Add(check);
-        var automatic=new MenuItem{Header=backend.ModernStore.Settings.AutoServer?
-            "Выключить автовыбор":"Включить автовыбор при подключении"};
-        automatic.Click+=OrbitAutoClick;
-        menu.Items.Add(automatic);
-        menu.PlacementTarget=ServerActions;
-        menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;
-        ServerActions.ContextMenu=menu;
-        menu.Closed+=(_,_)=>ServerActions.ContextMenu=null;
-        menu.IsOpen=true;
+        });
+        bool auto=backend.ModernStore.Settings.AutoServer;
+        Item("Автовыбор сервера","M3,5 H6 C10,5 10,15 14,15 H18 M15,12 L18,15 L15,18 M3,15 H6 L8,12 M12,8 L14,5 H18 M15,2 L18,5 L15,8",
+            OrbitAutoClick,auto?"Вкл.":"Выкл.",auto);
+        ActionArrow.RenderTransform=new RotateTransform(180);
+        ServerActionPanel.Visibility=Visibility.Visible;
+        ((Button)ServerActionList.Children[0]).Focus();
+        UiMotion.Enter(ServerActionPanel,6,opacity:.85);
     }
 
     void InitializeMenuLayout()
     {
+        PreviewMouseDown+=(_,_)=>{
+            if (!ServerActions.IsMouseOver && !ServerActionPanel.IsMouseOver) CloseServerActions();
+        };
+        PreviewKeyDown+=(_,e)=>{
+            if (e.Key!=System.Windows.Input.Key.Escape || !ServerActionPanel.IsVisible) return;
+            CloseServerActions();
+            e.Handled=true;
+        };
+        Deactivated+=(_,_)=>CloseServerActions();
+        ServerActions.IsVisibleChanged+=(_,_)=>{ if (!ServerActions.IsVisible) CloseServerActions(); };
         var bottom=(StackPanel)Navigation.Parent;
         HomeNav.Content="Обзор подключения";
         foreach (var button in Navigation.Children.OfType<Button>())
@@ -54,8 +97,7 @@ public partial class MainWindow
             if (button.Tag?.ToString()=="1") button.Content="Подписки и профили";
         }
 
-        var buttons = Navigation.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>())
-            .Append(ServerActions).ToArray();
+        var buttons = Navigation.Children.OfType<Button>().Concat(bottom.Children.OfType<Button>()).ToArray();
         foreach (var button in buttons)
         {
             button.Height=38;

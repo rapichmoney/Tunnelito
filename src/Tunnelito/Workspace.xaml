@@ -98,7 +98,7 @@
      <TextBlock x:Name="OverallStatus" Text="Процессы не запущены" Style="{StaticResource Caption}" Margin="0,6,0,0" />
     </StackPanel>
    </DockPanel>
-   <StackPanel Grid.Row="1">
+   <StackPanel Grid.Row="1" x:Name="UpdateNotices">
    <Border x:Name="AppReleaseBanner" Visibility="Collapsed" BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Selected}" CornerRadius="6" Padding="12" Margin="0,0,0,12">
     <DockPanel>
      <Button x:Name="InstallAppBannerButton" Content="Установить" Click="InstallAppClick" DockPanel.Dock="Right" Margin="14,0,0,0" Style="{StaticResource Primary}" VerticalAlignment="Center" />
@@ -584,66 +584,73 @@
      </DockPanel>
     </TabItem>
     <TabItem Header="Обновления">
-     <DockPanel LastChildFill="True" Margin="0,12,0,0">
-      <TextBlock Text="Обновления приложения и ядер" FontSize="21" FontWeight="SemiBold" DockPanel.Dock="Top" />
-      <TextBlock Text="sing-box — ядро VPN. zapret / winws — обход DPI. NekoBox для работы Tunnelito не требуется." Style="{StaticResource Caption}" Margin="0,8,0,0" DockPanel.Dock="Top" />
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-       <StackPanel Margin="0,12,14,0">
-        <CheckBox x:Name="AutoUpdates" Content="Проверять обновления Tunnelito и загружать обновления ядер" Click="AutoUpdatesChanged" />
-        <TextBlock Text="Tunnelito спросит перед установкой новой версии. Обновления ядер загружаются в фоне и применяются при следующем запуске." Style="{StaticResource Caption}" Margin="0,8,0,0" />
-        <WrapPanel Margin="0,18,0,16">
-         <Button x:Name="CheckUpdatesButton" Content="Проверить обновления" Click="CheckUpdatesClick" />
-         <Button x:Name="InstallRequiredButton" Content="Установить недостающие ядра" Click="InstallRequiredComponentsClick" Margin="8,0,0,0" Style="{StaticResource Primary}" />
-         <Button Content="Отменить загрузку" Click="CancelUpdatesClick" Margin="8,0,0,0" />
-        </WrapPanel>
-        <TextBlock x:Name="UpdatesStatus" Style="{StaticResource Caption}" Text="Проверка ещё не выполнялась." />
-        <TextBlock x:Name="OtherUpdateStatus" Style="{StaticResource Caption}" Margin="0,8,0,0"/>
-        <Border Style="{StaticResource Panel}" Margin="0,14,0,16">
-         <StackPanel>
-          <TextBlock Text="Tunnelito" FontSize="19" FontWeight="SemiBold"/>
-          <TextBlock Text="GitHub-репозиторий релизов" Style="{StaticResource Label}"/>
-          <TextBox x:Name="AppRepository" IsReadOnly="True" ToolTip="Закреплённый источник Tunnelito"/>
-          <TextBlock x:Name="AppUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" Margin="0,12,0,10"/>
-          <StackPanel x:Name="AppNotesPanel" Visibility="Collapsed">
-           <Expander Header="Что изменилось" IsExpanded="False"><TextBlock x:Name="AppReleaseNotes" TextWrapping="Wrap" Margin="0,12,0,12"/></Expander>
-           <Button x:Name="InstallAppButton" Content="Установить Tunnelito" Click="InstallAppClick" IsEnabled="False" HorizontalAlignment="Left" Style="{StaticResource Primary}" Margin="0,12,0,0"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="UpdatesBody" Margin="0,0,12,16" HorizontalAlignment="Stretch">
+       <Border Style="{StaticResource Panel}" Margin="0" Padding="20">
+        <StackPanel>
+         <DockPanel>
+          <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+           <Button x:Name="CheckUpdatesButton" Content="Проверить обновления" Click="CheckUpdatesClick" Background="#204433" Foreground="White" BorderBrush="#427657"/>
+           <Button x:Name="CancelUpdateButton" Content="Отменить" Click="CancelUpdatesClick" Visibility="Collapsed"/>
+          </WrapPanel>
+          <StackPanel>
+           <TextBlock Text="Tunnelito" FontSize="20" FontWeight="SemiBold"/>
+           <TextBlock x:Name="AppUpdateStatus" TextWrapping="Wrap" Margin="0,5,0,0"/>
           </StackPanel>
-          <TextBlock Text="Источник Tunnelito нельзя изменить. Подтверждение в приложении не требуется; Windows может показать системный запрос прав администратора. Профили сохраняются." Style="{StaticResource Caption}" Margin="0,12,0,0"/>
+         </DockPanel>
+         <StackPanel x:Name="AppNotesPanel" Visibility="Collapsed" Margin="0,12,0,0">
+          <Button x:Name="InstallAppButton" Content="Обновить Tunnelito" Click="InstallAppClick" IsEnabled="False" HorizontalAlignment="Left" Style="{StaticResource Primary}" Margin="0,0,0,10"/>
+          <Expander Header="Что изменилось" IsExpanded="False"><TextBlock x:Name="AppReleaseNotes" TextWrapping="Wrap" Margin="0,10,0,0"/></Expander>
          </StackPanel>
-        </Border>
-        <Grid>
-         <Grid.ColumnDefinitions>
-          <ColumnDefinition />
-          <ColumnDefinition Width="14" />
-          <ColumnDefinition />
-         </Grid.ColumnDefinitions>
-         <Border Style="{StaticResource Panel}" Margin="0" Grid.Column="0">
-          <StackPanel>
-           <TextBlock Text="sing-box" FontSize="19" FontWeight="SemiBold" />
-           <TextBlock x:Name="SingUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" Margin="0,10,0,14" />
-           <WrapPanel>
-            <Button x:Name="InstallSingButton" Content="Установить обновление" Click="InstallSingClick" IsEnabled="False" Style="{StaticResource Primary}" />
-            <Button Content="Описание версии" Click="SingReleaseClick" Margin="8,0,0,0" />
-            <Button Content="Вернуть прежнее ядро" Click="RollbackSingClick" Margin="8,0,0,0" />
-           </WrapPanel>
-          </StackPanel>
-         </Border>
-         <Border Style="{StaticResource Panel}" Margin="0" Grid.Column="2">
-          <StackPanel>
-           <TextBlock Text="zapret / winws" FontSize="19" FontWeight="SemiBold" />
-           <TextBlock x:Name="ZapretUpdateStatus" Text="Сборка не проверена" TextWrapping="Wrap" Margin="0,10,0,14" />
-           <WrapPanel>
-            <Button x:Name="InstallZapretButton" Content="Установить обновление" Click="InstallZapretClick" IsEnabled="False" Style="{StaticResource Primary}" />
-            <Button Content="Изменения сборки" Click="ZapretReleaseClick" Margin="8,0,0,0" />
-            <Button Content="Вернуть прежний zapret" Click="RollbackZapretClick" Margin="8,0,0,0" />
-           </WrapPanel>
-          </StackPanel>
-         </Border>
-        </Grid>
-        <TextBlock Text="Источники: SagerNet/sing-box и релизы Flowseal/zapret-discord-youtube на GitHub. Проверяется SHA-256 архивов. Для внешнего zapret версия Flowseal неизвестна: предлагается переход на выбранный релиз. BAT-скрипты не запускаются; параметры Tunnelito сохраняются." Style="{StaticResource Caption}" Margin="0,16,0,0" />
-       </StackPanel>
-      </ScrollViewer>
-     </DockPanel>
+         <TextBlock x:Name="UpdatesStatus" Style="{StaticResource Caption}" Margin="0,12,0,0" Text="Проверка ещё не выполнялась." AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+       </Border>
+       <TextBlock Text="Компоненты" FontSize="17" FontWeight="SemiBold" Margin="0,24,0,12"/>
+       <Border Style="{StaticResource Panel}" Margin="0" Padding="20,14">
+        <StackPanel>
+         <DockPanel Margin="0,6">
+          <Button x:Name="InstallSingButton" DockPanel.Dock="Right" Click="InstallSingClick" Content="Обновить" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          <TextBlock Text="sing-box" Width="110" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+          <TextBlock x:Name="SingUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" VerticalAlignment="Center"/>
+         </DockPanel>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,10"/>
+         <DockPanel Margin="0,6">
+          <Button x:Name="InstallZapretButton" DockPanel.Dock="Right" Click="InstallZapretClick" Content="Обновить" Visibility="Collapsed" IsEnabled="False" VerticalAlignment="Center" Margin="12,0,0,0"/>
+          <TextBlock Text="zapret" Width="110" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+          <TextBlock x:Name="ZapretUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" VerticalAlignment="Center"/>
+         </DockPanel>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,10"/>
+         <DockPanel Margin="0,6">
+          <TextBlock Text="Xray" Width="110" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+          <TextBlock x:Name="XrayUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" VerticalAlignment="Center"/>
+         </DockPanel>
+         <Border Height="1" Background="{DynamicResource Line}" Margin="0,10"/>
+         <DockPanel Margin="0,6">
+          <TextBlock Text="mihomo" Width="110" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MihomoUpdateStatus" Text="Версия не проверена" TextWrapping="Wrap" VerticalAlignment="Center"/>
+         </DockPanel>
+
+        </StackPanel>
+       </Border>
+       <CheckBox x:Name="AutoUpdates" Content="Проверять обновления автоматически" Click="AutoUpdatesChanged" Margin="0,20,0,0"/>
+       <TextBlock Style="{StaticResource Caption}" Text="Tunnelito спросит перед установкой. Обновления компонентов применятся при следующем запуске." Margin="0,6,0,0"/>
+       <Expander Header="Источники и восстановление" IsExpanded="False" Margin="0,20,0,0">
+        <StackPanel Margin="0,12,0,0">
+         <TextBox x:Name="AppRepository" IsReadOnly="True" Visibility="Collapsed"/>
+         <TextBlock Text="{Binding Text,ElementName=AppRepository,StringFormat='GitHub · {0}'}" Style="{StaticResource Caption}"/>
+         <WrapPanel Margin="0,10,0,0">
+          <Button Content="Версии sing-box" Click="SingReleaseClick" Margin="0,0,8,8"/>
+          <Button Content="Версии zapret" Click="ZapretReleaseClick" Margin="0,0,8,8"/>
+         </WrapPanel>
+         <WrapPanel>
+          <Button x:Name="InstallRequiredButton" Content="Установить недостающие ядра" Click="InstallRequiredComponentsClick" Margin="0,0,8,8"/>
+          <Button Content="Вернуть прежний sing-box" Click="RollbackSingClick" Margin="0,0,8,8"/>
+          <Button Content="Вернуть прежний zapret" Click="RollbackZapretClick" Margin="0,0,8,8"/>
+         </WrapPanel>
+        </StackPanel>
+       </Expander>
+      </StackPanel>
+     </ScrollViewer>
     </TabItem>
     <TabItem x:Name="ConnectionTab" Header="Соединения">
      <Grid>
@@ -727,7 +734,7 @@
     </TabItem>
    </TabControl>
    <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Line}" x:Name="LogSplitter" />
-   <DockPanel Grid.Row="4">
+   <DockPanel Grid.Row="4" x:Name="WorkspaceJournal">
     <DockPanel DockPanel.Dock="Top" Margin="0,8,0,8">
      <Button Content="Очистить" Click="ClearLog" DockPanel.Dock="Right" Padding="8,3" />
      <CheckBox Content="Журнал" Click="ShowLogClick" IsChecked="True" Margin="0" VerticalAlignment="Center" x:Name="ShowLog" />

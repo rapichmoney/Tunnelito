@@ -186,8 +186,12 @@ static partial class Program
             Check(strategySaved.ZapretArgs=="--dpi-desync=multisplit"&&!strategySaved.AutoZapret,"Manual strategy selector persists arguments and disables automatic replacement");
             Check(!backend.ModernSession.ProxyRunning&&!backend.ModernSession.ZapretRunning,"Choosing strategy never starts or interrupts cores");
             Call(window,"SelectPage",3);Pump();
+            Call(window,"OrbitOpenConnection",window,new RoutedEventArgs());Pump();
+            var manual=(Expander)window.FindName("ZapretManual");
+            Check(!manual.IsExpanded && ((Button)window.FindName("ZapretSetupButton")).IsVisible,"Zapret setup is visible before manual controls");
+            manual.IsExpanded=true;Pump();
             var settingsTexts=Visual<TextBlock>(window).Where(t=>t.IsVisible).Select(t=>t.Text).ToArray();
-            Check(settingsTexts.Contains("Стратегия zapret")&&!settingsTexts.Any(t=>t.Contains("???")||t.Contains('\uFFFD')),"Rendered settings keep Russian labels without encoding loss: "+string.Join(" | ",settingsTexts.Where(t=>t.Contains("???")||t.Contains('\uFFFD')||t.Contains("zapret"))));
+            Check(settingsTexts.Contains("zapret")&&!settingsTexts.Any(t=>t.Contains("???")||t.Contains('\uFFFD')),"Rendered settings keep Russian labels without encoding loss: "+string.Join(" | ",settingsTexts.Where(t=>t.Contains("???")||t.Contains('\uFFFD')||t.Contains("zapret"))));
             Check(Visual<Button>(window).Any(b=>b.Content?.ToString()=="Применить стратегию"),"Strategy action has readable Russian caption");
             Check(((TextBlock)window.FindName("ZapretStrategyMessage")).Text.StartsWith("Сохранена: QA strategy"),"Saved strategy status keeps Russian text");
             Call(window,"OpenStartup",window,new RoutedEventArgs());Pump();

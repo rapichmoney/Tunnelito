@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace Tunnelito;
 
-public record ComponentInstall(string Revision, string Executable, string PreviousExecutable, DateTimeOffset InstalledAt);
+public record ComponentInstall(string Revision, string Executable, string PreviousExecutable, DateTimeOffset InstalledAt, string? PreviousArgs = null, string? PreviousStrategies = null);
 public record UpdateFile(string Name, string Url, long Size, string Hash, bool GitBlob = false);
 public record ComponentUpdate(string Id, string Name, string Revision, string Current, string Status, bool Available, string Page, List<UpdateFile> Files);
 
@@ -47,7 +47,7 @@ public sealed class ComponentUpdates(Store store)
     static async Task<JsonObject> Get(string url, CancellationToken cancellation)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation); timeout.CancelAfter(TimeSpan.FromSeconds(20));
-        return JsonTools.Object(await http.GetStringAsync(url, timeout.Token));
+        return JsonTools.Object(await ReleaseMetadata.Shared.Read(http,url, timeout.Token));
     }
     public static Version? NumericVersion(string value)
     {
@@ -70,9 +70,24 @@ public sealed class ComponentUpdates(Store store)
     }
     public async Task<ComponentUpdate> CheckZapret(CancellationToken cancellation)
     {
-        var release = await Get("https://api.github.com/repos/Flowseal/zapret-discord-youtube/releases/latest", cancellation);
-        return FlowsealRelease(release, store.Settings.ZapretExe, store.Settings.ComponentInstalls.GetValueOrDefault("zapret"));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        for (int page = 1; page <= 5; page++)
+        {
+            var json = await ReleaseMetadata.Shared.Read(http,$"https://api.github.com/repos/Flowseal/zapret-discord-youtube/releases?per_page=30&page={page}", timeout.Token);
+            var releases = JsonNode.Parse(json)?.AsArray() ?? throw new InvalidDataException("Пустой ответ GitHub.");
+            if (CompatibleFlowseal(releases) is { } release)
+                return FlowsealRelease(release, store.Settings.ZapretExe, store.Settings.ComponentInstalls.GetValueOrDefault("zapret"));
+            if (releases.Count < 30) break;
+        }
+        throw new InvalidDataException("Не найден совместимый выпуск Flowseal для winws или winws2.");
     }
+    static bool SupportsFlowseal(string tag) => Regex.IsMatch(tag, @"^v?[12]\.\d+\.\d+[a-z]?$");
+    public static JsonObject? CompatibleFlowseal(JsonArray releases) =>
+        releases.OfType<JsonObject>().Where(r => r["draft"]?.GetValue<bool>() != true &&
+            r["prerelease"]?.GetValue<bool>() != true && SupportsFlowseal(JsonTools.Text(r["tag_name"])))
+        .Aggregate((JsonObject?)null, (best, item) => best == null ||
+            NewerFlowseal(JsonTools.Text(item["tag_name"]), JsonTools.Text(best["tag_name"])) ? item : best);
     public static string RevisionLabel(string revision) => revision.StartsWith("flowseal:", StringComparison.Ordinal) ? "Flowseal " + revision[9..] : Regex.IsMatch(revision, "^[0-9a-f]{40}$") ? revision[..10] : revision;
     public static bool NewerFlowseal(string latest, string current)
     {
@@ -85,7 +100,7 @@ public sealed class ComponentUpdates(Store store)
     {
         if (release["prerelease"]?.GetValue<bool>() == true || release["draft"]?.GetValue<bool>() == true) throw new InvalidDataException("Получен нестабильный релиз Flowseal.");
         var tag = JsonTools.Text(release["tag_name"]);
-        if (!Regex.IsMatch(tag, @"^v?\d+\.\d+\.\d+[a-z]?$") ) throw new InvalidDataException("Неизвестный формат версии Flowseal.");
+        if (!SupportsFlowseal(tag)) throw new InvalidDataException("Поддерживаются выпуски Flowseal 1.x и 2.x.");
         var name = "zapret-discord-youtube-" + tag.TrimStart('v') + ".zip";
         var asset = release["assets"]?.AsArray().SingleOrDefault(n => JsonTools.Text(n?["name"]) == name) ?? throw new InvalidDataException("В релизе Flowseal нет Windows ZIP-архива.");
         var hash = JsonTools.Text(asset["digest"]);
@@ -173,6 +188,8 @@ public sealed class ComponentUpdates(Store store)
             var unpacked = Path.Combine(destination, "unpacked"); Directory.CreateDirectory(unpacked);
             Extract(Path.Combine(package, update.Files.Single().Name), unpacked);
             executable = FlowsealExecutable(unpacked);
+            if ((NumericVersion(update.Revision)?.Major == 2) != Flowseal2.IsV2(executable))
+                throw new InvalidDataException("Версия ядра не соответствует выпуску Flowseal.");
         }
         if (new FileInfo(executable).Length < 1024) throw new InvalidDataException("Исполняемый файл повреждён.");
         File.WriteAllText(Path.Combine(destination, "receipt.json"), System.Text.Json.JsonSerializer.Serialize(update, JsonTools.Options));
@@ -180,10 +197,11 @@ public sealed class ComponentUpdates(Store store)
     }
     public static string FlowsealExecutable(string unpacked)
     {
-        var candidates = Directory.GetFiles(unpacked, "winws.exe", SearchOption.AllDirectories).Where(p => string.Equals(Path.GetFileName(Path.GetDirectoryName(p)), "bin", StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (candidates.Length != 1) throw new InvalidDataException("В архиве Flowseal должен быть один bin/winws.exe.");
+        var candidates = Directory.GetFiles(unpacked, "winws*.exe", SearchOption.AllDirectories).Where(p => Path.GetFileName(p).Equals("winws.exe", StringComparison.OrdinalIgnoreCase) || Flowseal2.IsV2(p)).Where(p => string.Equals(Path.GetFileName(Path.GetDirectoryName(p)), "bin", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (candidates.Length != 1) throw new InvalidDataException("В архиве Flowseal должен быть один файл winws.exe или winws2.exe в папке bin.");
         var executable = candidates[0]; var bin = Path.GetDirectoryName(executable)!;
         foreach (var required in new[] { "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys" }) if (!File.Exists(Path.Combine(bin, required))) throw new InvalidDataException("В сборке отсутствует " + required);
+        if (Flowseal2.IsV2(executable)) _ = FlowsealStrategies.Load(executable);
         return executable;
     }
     public static void Extract(string zip, string folder)

@@ -29,7 +29,8 @@ public static class BundledCores
             }
             if (bundle.Id == "zapret")
             {
-                if (string.IsNullOrWhiteSpace(store.Settings.ZapretArgs))
+                if (Flowseal2.IsV2(executable) || Flowseal2.IsV2(existing)) Flowseal2.Bind(store.Settings,executable);
+                else if (string.IsNullOrWhiteSpace(store.Settings.ZapretArgs))
                 {
                     var strategies = FlowsealStrategies.Load(executable);
                     store.Settings.ZapretArgs = strategies[0].Arguments;

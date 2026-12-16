@@ -17,8 +17,8 @@ public partial class Workspace
         var settings=new Preferences{ZapretExe=executable,ZapretArgs=FlowsealStrategies.Load(executable)[0].Arguments};
         foreach(var mode in new[]{ConnectionMode.ZapretOnly,ConnectionMode.Combined})
         {
-            var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};info.ArgumentList.Add("--dry-run");
-            foreach(string argument in RuntimePolicy.ZapretArguments(settings,mode))info.ArgumentList.Add(argument);
+            var info=new ProcessStartInfo(executable){WorkingDirectory=System.IO.Path.GetDirectoryName(executable)!,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};info.ArgumentList.Add("--dry-run");
+            foreach(string argument in Flowseal2.Compile(executable,RuntimePolicy.ZapretArguments(settings,mode)))info.ArgumentList.Add(argument);
             using var process=Process.Start(info)??throw new InvalidOperationException("Не удалось проверить zapret.");
             var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             try{await process.WaitForExitAsync(timeout.Token);if(process.ExitCode!=0)throw new InvalidOperationException("Проверка zapret: "+ProgramJournal.Clean(await stdout+await stderr));}
@@ -56,9 +56,7 @@ public partial class Workspace
                 string previous=item.Update.Id=="zapret"?old.ZapretExe:old.Engines.GetValueOrDefault(item.Update.Id,"");
                 if(item.Update.Id=="zapret")
                 {
-                    store.Settings.ZapretArgs=CoreRepair.RebindZapret(old.ZapretArgs,previous,item.Exe);store.Settings.StrategyList=CoreRepair.RebindZapret(old.StrategyList,previous,item.Exe);
-                    if(string.IsNullOrWhiteSpace(store.Settings.ZapretArgs)){var strategies=FlowsealStrategies.Load(item.Exe);store.Settings.ZapretArgs=strategies[0].Arguments;store.Settings.StrategyList=FlowsealStrategies.Format(strategies);}
-                    store.Settings.ZapretExe=item.Exe;
+                    Flowseal2.Bind(store.Settings,item.Exe);
                 }
                 else store.Settings.Engines[item.Update.Id]=item.Exe;
                 store.Settings.ComponentInstalls[item.Update.Id]=new(item.Update.Revision,item.Exe,"",DateTimeOffset.UtcNow);

@@ -16,7 +16,9 @@
     </StackPanel>
    </Grid>
    <Grid x:Name="StandardContent" Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Border x:Name="OrbitSidebar" Width="304" BorderBrush="#242424" BorderThickness="0,0,1,0" Background="#0C0C0C" Padding="14,18,14,12"><DockPanel>
+    <Border x:Name="OrbitSidebar" Width="304" BorderBrush="#242424" BorderThickness="0,0,1,0" Background="#0C0C0C" Padding="14,18,14,12"><Grid>
+     <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel>
      <StackPanel x:Name="OrbitEmptyLibrary" DockPanel.Dock="Top" Visibility="Collapsed" Margin="10,4,10,0">
       <TextBlock Text="Серверы" FontSize="20" FontWeight="SemiBold"/>
       <TextBlock Text="Добавь подписку или файл на главном экране. Здесь появятся доступные серверы." TextWrapping="Wrap" Foreground="#C0C3C6" Margin="0,10,0,4"/>
@@ -27,11 +29,25 @@
       <TextBlock Text="Поиск сервера или группы" Style="{StaticResource Small}" Margin="5,0,0,6"/>
       <TextBox x:Name="OrbitServerSearch" AutomationProperties.Name="Поиск серверов" TextChanged="OrbitSearchChanged" Margin="3,0,3,10"/>
      </StackPanel>
-     <StackPanel DockPanel.Dock="Bottom">
+      <ScrollViewer x:Name="ServerListScroll"><StackPanel x:Name="OrbitServerTree" Margin="0,4,0,0"/></ScrollViewer>
+     </DockPanel>
+     <Border x:Name="ServerActionPanel" Visibility="Collapsed" VerticalAlignment="Bottom"
+             Background="#171717" BorderBrush="#343434" BorderThickness="1" CornerRadius="8" Padding="5"
+             KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+       <StackPanel x:Name="ServerActionList"/>
+      </ScrollViewer>
+     </Border>
+     <StackPanel Grid.Row="1">
       <Border Height="1" Background="#282828" Margin="8,12,8,10"/>
       <Button x:Name="OrbitAddFirst" Content="Добавить подключение" Click="WelcomeHome" Style="{StaticResource Plain}"/>
       <Button x:Name="ServerActions" Visibility="{Binding Visibility, ElementName=OrbitServerTools}"
-              Content="Действия с серверами…" HorizontalContentAlignment="Left" Click="OpenServerActions"/>
+              AutomationProperties.Name="Действия с серверами" HorizontalContentAlignment="Stretch" Click="OpenServerActions">
+       <DockPanel>
+        <Path x:Name="ActionArrow" DockPanel.Dock="Right" Data="M0,5 L5,0 L10,5" Stroke="#BBBBBB" StrokeThickness="1.5" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+        <TextBlock Text="Действия с серверами" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
       <StackPanel x:Name="Navigation">
       <Button x:Name="HomeNav" Style="{StaticResource Plain}" Content="Главная" Tag="0" Click="Navigate"/>
       <Button Style="{StaticResource Plain}" Content="Соединения" Tag="4" Click="Navigate"/>
@@ -46,7 +62,7 @@
       <TextBlock Text="О программе" VerticalAlignment="Center"/>
      </DockPanel>
     </Button>
-     </StackPanel><ScrollViewer><StackPanel x:Name="OrbitServerTree" Margin="0,4,0,0"/></ScrollViewer></DockPanel></Border>
+     </StackPanel></Grid></Border>
     <Grid Grid.Column="1" ClipToBounds="True" Background="Black"><Grid x:Name="OrbitBackdrop"><orbit:OrbitScene xmlns:orbit="clr-namespace:Tunnelito.Orbit" x:Name="OrbitScene"/><local:AsciiSharksBackdrop x:Name="CityBackdrop" Visibility="Collapsed" Opacity="0.6" IsHitTestVisible="False"/><Border x:Name="BackdropShade" Visibility="Collapsed"/></Grid><Grid xmlns:orbit="clr-namespace:Tunnelito.Orbit" x:Name="OrbitHome"><StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28,22,0,0"><Button x:Name="WelcomeMenu" Visibility="Collapsed" Click="ToggleWelcomeMenu" Padding="12,8" Margin="0,0,14,0" AutomationProperties.Name="Меню">
        <StackPanel Orientation="Horizontal"><Path Data="M0,2 H14 M0,7 H14 M0,12 H14" Stroke="#EEEEEE" StrokeThickness="1.4" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="WelcomeMenuLabel" Text="Меню"/></StackPanel>
       </Button>
@@ -157,11 +173,32 @@
       </Grid></ScrollViewer>
      </Grid>
    <Border x:Name="JournalPanel" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="24" VerticalAlignment="Bottom" Height="360" MaxHeight="480" Background="#171717"><DockPanel><StackPanel Orientation="Horizontal" DockPanel.Dock="Top" HorizontalAlignment="Right"><Button Content="Закрыть журнал" Click="ToggleJournal" Margin="0,0,0,10"/></StackPanel><ScrollViewer Height="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TextBox x:Name="Journal" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Foreground="#9098A6" VerticalAlignment="Top" MinHeight="0" MaxHeight="270"/></ScrollViewer></DockPanel></Border>
-      <Border x:Name="OrbitConnectionPage" Visibility="Collapsed" Background="#0C0C0C" Padding="36,28"><DockPanel><StackPanel DockPanel.Dock="Top"><Button x:Name="ConnectionBack" Content="Вернуться к планете" Click="BackToPanel" HorizontalAlignment="Left"/><TextBlock Text="Подключение" FontSize="28" FontWeight="SemiBold" Margin="0,18,0,22"/></StackPanel><ScrollViewer><StackPanel x:Name="OrbitConnectionBody"><Border Style="{StaticResource Panel}" Margin="0,0,0,16"><StackPanel><TextBlock Text="Общий режим подключения" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="TUN, системный прокси и локальный порт действуют на все VPN и группы. Серверы, ключи и собственные DNS остаются в профилях." Style="{StaticResource MutedText}" Margin="0,12,0,0"/><CheckBox x:Name="SharedTun" Content="TUN для всех профилей sing-box"/><CheckBox x:Name="SharedSystemProxy" Content="Системный прокси для всех профилей"/><TextBlock Text="Общий локальный порт" Style="{StaticResource MutedText}" Margin="0,12,0,6"/><TextBox x:Name="SharedPort" Width="140" HorizontalAlignment="Left"/><WrapPanel Margin="0,12,0,0"><Button Content="Сохранить общий режим" Click="SaveSharedConnection" Margin="0,0,8,0"/><Button Content="Настроить трафик выбранной подписки" Click="EnableSubscriptionTraffic"/></WrapPanel><TextBlock x:Name="SharedConnectionMessage" Style="{StaticResource MutedText}" Margin="0,12,0,0" Text="Сохранённый режим применяется при следующем подключении или по кнопке «Применить правила»."/></StackPanel></Border>
-       <Border Style="{StaticResource Panel}" Margin="0,16,0,0"><StackPanel><TextBlock Text="Стратегия zapret" FontSize="20" FontWeight="SemiBold"/><ComboBox x:Name="ZapretStrategyChoice" DisplayMemberPath="Name" AutomationProperties.Name="Стратегия zapret" Margin="0,12,0,0"/><WrapPanel Margin="0,12,0,0"><Button Content="Обновить список стратегий" Click="ReloadZapretStrategies" Margin="0,0,8,0"/><Button Content="Применить стратегию" Click="SaveZapretStrategy"/></WrapPanel><TextBlock x:Name="ZapretStrategyMessage" Style="{StaticResource MutedText}" Margin="0,12,0,0" Text="Для ручного выбора останови zapret. VPN можно оставить включённым."/></StackPanel></Border>
-       <TextBlock Text="Область zapret" FontSize="15" Margin="0,20,0,8"/><ComboBox x:Name="ScopeChoice" SelectionChanged="ScopeChanged"/>
+      <Border x:Name="OrbitConnectionPage" Visibility="Collapsed" Background="#0C0C0C" Padding="36,28"><DockPanel><StackPanel DockPanel.Dock="Top"><Button x:Name="ConnectionBack" Content="Вернуться к планете" Click="BackToPanel" HorizontalAlignment="Left"/><TextBlock Text="Подключение" FontSize="28" FontWeight="SemiBold" Margin="0,18,0,22"/></StackPanel><ScrollViewer><StackPanel x:Name="OrbitConnectionBody">
+       <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+        <StackPanel>
+         <TextBlock Text="zapret" FontSize="20" FontWeight="SemiBold"/>
+         <TextBlock Foreground="#BBBBBB" x:Name="ZapretSetupHint" Style="{StaticResource MutedText}" Margin="0,6,0,14" Text="Проверим доступ к сайтам, сохраним подходящую стратегию и включим zapret."/>
+         <WrapPanel>
+          <Button x:Name="ZapretSetupButton" Click="SetupZapretClick" Content="Настроить zapret автоматически" Background="#204433" BorderBrush="#427657" FontWeight="SemiBold" MinHeight="42"/>
+          <Button x:Name="ZapretCancelButton" Click="CancelSetupClick" Content="Отменить" Visibility="Collapsed" Margin="8,0,0,0"/>
+         </WrapPanel>
+         <TextBlock x:Name="ZapretSetupStatus" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+         <Expander x:Name="ZapretManual" Header="Настроить вручную" IsExpanded="False" Margin="0,16,0,0">
+          <StackPanel Margin="0,12,0,0">
+           <TextBlock Text="Стратегия" Margin="0,0,0,6"/>
+           <ComboBox x:Name="ZapretStrategyChoice" DisplayMemberPath="Name" AutomationProperties.Name="Стратегия zapret"/>
+           <WrapPanel Margin="0,10,0,0"><Button Content="Применить стратегию" Click="SaveZapretStrategy" Margin="0,0,8,0"/><Button Content="Обновить список" Click="ReloadZapretStrategies"/></WrapPanel>
+           <TextBlock x:Name="ZapretStrategyMessage" Style="{StaticResource MutedText}" Margin="0,10,0,0" Text="Для ручного выбора останови zapret. VPN можно оставить включённым."/>
+           <TextBlock Text="Где использовать zapret" Margin="0,16,0,6"/>
+           <ComboBox x:Name="ScopeChoice" SelectionChanged="ScopeChanged"/>
+           <CheckBox x:Name="AutoStrategy" Content="Подбирать заново при каждом запуске zapret" Margin="0,10,0,0" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged"/>
+          </StackPanel>
+         </Expander>
+        </StackPanel>
+       </Border>
+       <Border Style="{StaticResource Panel}" Margin="0,0,0,16"><StackPanel><TextBlock Text="Общий режим подключения" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="TUN, системный прокси и локальный порт действуют на все VPN и группы. Серверы, ключи и собственные DNS остаются в профилях." Style="{StaticResource MutedText}" Margin="0,12,0,0"/><CheckBox x:Name="SharedTun" Content="TUN для всех профилей sing-box"/><CheckBox x:Name="SharedSystemProxy" Content="Системный прокси для всех профилей"/><TextBlock Text="Общий локальный порт" Style="{StaticResource MutedText}" Margin="0,12,0,6"/><TextBox x:Name="SharedPort" Width="140" HorizontalAlignment="Left"/><WrapPanel Margin="0,12,0,0"><Button Content="Сохранить общий режим" Click="SaveSharedConnection" Margin="0,0,8,0"/><Button Content="Настроить трафик выбранной подписки" Click="EnableSubscriptionTraffic"/></WrapPanel><TextBlock x:Name="SharedConnectionMessage" Style="{StaticResource MutedText}" Margin="0,12,0,0" Text="Сохранённый режим применяется при следующем подключении или по кнопке «Применить правила»."/></StackPanel></Border>
          </StackPanel></ScrollViewer></DockPanel></Border><Border x:Name="OrbitSettingsDrawer" Visibility="Collapsed" HorizontalAlignment="Right" Width="440" Background="#121212" BorderBrush="#333333" BorderThickness="1,0,0,0" Padding="24,20"><DockPanel><Grid DockPanel.Dock="Top" Margin="0,0,0,14"><TextBlock x:Name="DrawerTitle" Text="Настройки" Margin="0,0,52,0" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold"/><Button x:Name="SettingsClose" Width="44" Height="44" Padding="12" Click="OrbitSettingsClick" HorizontalAlignment="Right" AutomationProperties.Name="Закрыть настройки" ToolTip="Закрыть настройки"><Path Data="M2,2 L16,16 M16,2 L2,16" Width="18" Height="18" Stroke="#ECEEF2" StrokeThickness="1.7"/></Button></Grid><ScrollViewer x:Name="SettingsScroll" Background="#121212" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ScrollViewer.Resources><SolidColorBrush x:Key="Muted" Color="#ACACAC"/></ScrollViewer.Resources><StackPanel x:Name="SettingsPage" Visibility="Visible" Margin="0">
-       <TextBlock Text="Фон" FontSize="15" FontWeight="SemiBold"/><WrapPanel Margin="0,12,0,16"><Button Content="Земля" Tag="earth" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="Космос" Tag="space" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="ASCII" Tag="ascii" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="Нет" Tag="none" Click="OrbitBackgroundClick" Margin="0,0,6,6"/></WrapPanel><CheckBox x:Name="MotionChoice" Content="Плавные анимации" ToolTip="Управляет движением в Tunnelito независимо от настроек Windows." IsChecked="True" Checked="MotionChanged" Unchecked="MotionChanged"/><CheckBox x:Name="CityMotionChoice" Content="Анимация ASCII-акул" IsChecked="True" Checked="CityMotionChanged" Unchecked="CityMotionChanged" Visibility="Collapsed"/><CheckBox x:Name="GlassChoice" Content="Полупрозрачное стекло" IsChecked="True" Checked="GlassChanged" Unchecked="GlassChanged" Visibility="Collapsed"/><TextBlock Text="При сворачивании анимации останавливаются." Style="{StaticResource Small}" Margin="0,6,0,22"/><TextBlock x:Name="OrbitLocationHeading" Text="Расположение сервера" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="OrbitLocationDescription" Style="{StaticResource Small}" Margin="0,8,0,12"/><Button x:Name="OrbitLocationAction" Content="Выбрать страну…" Click="OrbitPickCountry" HorizontalAlignment="Left" Margin="0,0,0,18"/><Border Height="1" Background="#292929" Margin="0,0,0,12"/><Button Content="Подключение и DNS" Click="OrbitOpenConnection" Style="{StaticResource Plain}" Padding="0,12"/><Expander Header="Автозапуск и автоматика" IsExpanded="False" Margin="0,10,0,4"><StackPanel Margin="0,12,0,0"><Border Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="0" BorderThickness="0" Background="Transparent"><StackPanel><TextBlock Text="Подключение" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/><CheckBox x:Name="AutoServer" Content="Выбирать сервер при подключении" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged"/><CheckBox x:Name="AutoStrategy" Content="Подбирать стратегию zapret" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged"/><TextBlock Text="Если сервер не отвечает" Margin="0,16,0,6" FontWeight="SemiBold"/>
+       <TextBlock Text="Фон" FontSize="15" FontWeight="SemiBold"/><WrapPanel Margin="0,12,0,16"><Button Content="Земля" Tag="earth" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="Космос" Tag="space" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="ASCII" Tag="ascii" Click="OrbitBackgroundClick" Margin="0,0,6,6"/><Button Content="Нет" Tag="none" Click="OrbitBackgroundClick" Margin="0,0,6,6"/></WrapPanel><CheckBox x:Name="MotionChoice" Content="Плавные анимации" ToolTip="Управляет движением в Tunnelito независимо от настроек Windows." IsChecked="True" Checked="MotionChanged" Unchecked="MotionChanged"/><CheckBox x:Name="CityMotionChoice" Content="Анимация ASCII-акул" IsChecked="True" Checked="CityMotionChanged" Unchecked="CityMotionChanged" Visibility="Collapsed"/><CheckBox x:Name="GlassChoice" Content="Полупрозрачное стекло" IsChecked="True" Checked="GlassChanged" Unchecked="GlassChanged" Visibility="Collapsed"/><TextBlock Text="При сворачивании анимации останавливаются." Style="{StaticResource Small}" Margin="0,6,0,22"/><TextBlock x:Name="OrbitLocationHeading" Text="Расположение сервера" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="OrbitLocationDescription" Style="{StaticResource Small}" Margin="0,8,0,12"/><Button x:Name="OrbitLocationAction" Content="Выбрать страну…" Click="OrbitPickCountry" HorizontalAlignment="Left" Margin="0,0,0,18"/><Border Height="1" Background="#292929" Margin="0,0,0,12"/><Button Content="Подключение и DNS" Click="OrbitOpenConnection" Style="{StaticResource Plain}" Padding="0,12"/><Expander Header="Автозапуск и автоматика" IsExpanded="False" Margin="0,10,0,4"><StackPanel Margin="0,12,0,0"><Border Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="0" BorderThickness="0" Background="Transparent"><StackPanel><TextBlock Text="Подключение" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/><CheckBox x:Name="AutoServer" Content="Выбирать сервер при подключении" IsChecked="True" Checked="SettingsChanged" Unchecked="SettingsChanged"/><TextBlock Text="Если сервер не отвечает" Margin="0,16,0,6" FontWeight="SemiBold"/>
 <ComboBox x:Name="BackupServer" DisplayMemberPath="Label" SelectedValuePath="Id" DropDownOpened="BackupOpened" SelectionChanged="BackupChanged" MinHeight="38"/>
 <TextBlock Text="После трёх неудачных проверок HTTPS Tunnelito предупредит о сбое. Если выбран резервный сервер, приложение попробует подключиться к нему." TextWrapping="Wrap" Style="{StaticResource Small}" Margin="0,6,0,10"/>
 </StackPanel></Border>

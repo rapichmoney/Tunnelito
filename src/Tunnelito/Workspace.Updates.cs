@@ -13,23 +13,41 @@ public partial class Workspace
     ComponentUpdate? singUpdate, zapretUpdate;
     void InitializeUpdates()
     {
+        foreach(var id in new[]{"sing-box","zapret","Xray","mihomo"})
+        {
+            var exe=id=="zapret" ? store.Settings.ZapretExe : store.Settings.Engines.GetValueOrDefault(id,"");
+            if(store.Settings.ComponentInstalls.TryGetValue(id,out var installed) && File.Exists(exe) &&
+                string.Equals(installed.Executable,exe,StringComparison.OrdinalIgnoreCase))
+                StatusFor(id).Text=ComponentUpdates.RevisionLabel(installed.Revision);
+        }
         AutoUpdates.IsChecked = store.Settings.CheckComponentUpdates;
         updateTimer.Tick += (_, _) => { if (store.Settings.CheckComponentUpdates) Safe(CheckUpdates); };
         if (store.Settings.CheckComponentUpdates && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null) { updateTimer.Start(); Safe(CheckUpdates); }
     }
+    bool zapretStaged, singStaged;
     void RefreshUpdateButtons()
     {
         var ready = !updatesBusy && !session.Busy && !automationBusy && !session.ProxyRunning && !session.ZapretRunning;
         InstallSingButton.IsEnabled = ready && singUpdate?.Available == true;
-        InstallZapretButton.IsEnabled = ready && zapretUpdate?.Available == true;
+        bool staged = zapretUpdate?.Available == true && zapretStaged;
+        InstallZapretButton.IsEnabled = !updatesBusy && !session.Busy && !automationBusy && !closing && zapretUpdate?.Available == true && !staged;
+        InstallZapretButton.Content = staged ? "При следующем запуске" : session.ProxyRunning || session.ZapretRunning ? "Подготовить обновление" : "Установить обновление";
+        InstallZapretButton.ToolTip = staged ? "Обновление проверено. Перезапусти Tunnelito." :
+            session.ProxyRunning || session.ZapretRunning ? "Скачать и проверить без отключения. Применится при следующем запуске." : null;
+        System.Windows.Controls.ToolTipService.SetShowOnDisabled(InstallZapretButton,true);
         InstallRequiredButton.IsEnabled = ready;
         InstallAppButton.IsEnabled = InstallAppBannerButton.IsEnabled = !updatesBusy && !session.Busy && !automationBusy && !closing && appRelease?.Available == true;
+        CheckUpdatesButton.Visibility = updatesBusy ? Visibility.Collapsed : Visibility.Visible;
+        CancelUpdateButton.Visibility = updatesBusy && !installingUpdate ? Visibility.Visible : Visibility.Collapsed;
+        InstallSingButton.Visibility = singUpdate?.Available == true && !singStaged && !updatesBusy ? Visibility.Visible : Visibility.Collapsed;
+        InstallZapretButton.Visibility = zapretUpdate?.Available == true && !staged && !updatesBusy ? Visibility.Visible : Visibility.Collapsed;
         CheckUpdatesButton.IsEnabled = !updatesBusy;
         AutoUpdates.IsEnabled = !installingUpdate;
     }
     async Task CheckUpdates()
     {
         if (updatesBusy || askingUpdate || closing) return;
+        updateTimer.Interval=TimeSpan.FromHours(6);
         updatesBusy = true; RefreshUpdateButtons(); UpdatesStatus.Text = "Проверяю официальные источники…";
         updateCancel.Dispose(); updateCancel = new(); var checker = new ComponentUpdates(store);
         int errors = 0;
@@ -37,19 +55,20 @@ public partial class Workspace
         {
             if (!await CheckAppUpdates(updateCancel.Token)) errors++;
             try { singUpdate = await checker.CheckSingBox(updateCancel.Token); SingUpdateStatus.Text = Describe(singUpdate); }
-            catch (Exception ex) when (!updateCancel.IsCancellationRequested) { singUpdate = null; errors++; SingUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
+            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { singUpdate = null; errors++; SingUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
             try { zapretUpdate = await checker.CheckZapret(updateCancel.Token); ZapretUpdateStatus.Text = Describe(zapretUpdate); }
-            catch (Exception ex) when (!updateCancel.IsCancellationRequested) { zapretUpdate = null; errors++; ZapretUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
+            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { zapretUpdate = null; errors++; ZapretUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
             var coreUpdates = new List<ComponentUpdate>();
             if (singUpdate != null) coreUpdates.Add(singUpdate);
             if (zapretUpdate != null) coreUpdates.Add(zapretUpdate);
-            var otherStatus = new List<string>();
+            var otherStatus = new Dictionary<string,string>();
             foreach(var id in new[]{"Xray","mihomo"})
             {
-                try { var update=await checker.CheckProxyCore(id,updateCancel.Token);coreUpdates.Add(update);otherStatus.Add(id+": "+update.Status); }
-                catch(Exception ex) when(!updateCancel.IsCancellationRequested) { errors++;otherStatus.Add(id+": "+ex.Message); }
+                try { var update=await checker.CheckProxyCore(id,updateCancel.Token);coreUpdates.Add(update);otherStatus[id]=Describe(update); }
+                catch(Exception ex) when(ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { errors++;otherStatus[id]="Не удалось проверить. "+ex.Message; }
             }
-            OtherUpdateStatus.Text=string.Join("\n",otherStatus);
+            XrayUpdateStatus.Text=otherStatus["Xray"];
+            MihomoUpdateStatus.Text=otherStatus["mihomo"];
             foreach(var update in coreUpdates.Where(u=>u.Available))
             {
                 if(PendingUpdates.HasCore(store,update))continue;
@@ -63,23 +82,57 @@ public partial class Workspace
                     PendingUpdates.StageCore(store,update,executable);
                     Write(update.Name+" загружен и проверен; будет выбран при следующем запуске.");
                 }
-                catch(Exception ex) when(!updateCancel.IsCancellationRequested) { errors++;Write("Автообновление "+update.Id+" отложено: "+ex.Message); }
+                catch(Exception ex) when(ex is not ReleaseLimit && !updateCancel.IsCancellationRequested)
+                {
+                    errors++;
+                    StatusFor(update.Id).Text="Не удалось обновить. "+ProgramJournal.Clean(ex.Message);
+                    Write("Автообновление "+update.Id+" отложено: "+ex.Message);
+                }
+            }
+            var pending=PendingUpdates.Cores(store);
+            singStaged=zapretStaged=false;
+            foreach(var update in coreUpdates.Where(u=>u.Available && pending.Any(c=>c.Id==u.Id && c.Revision==u.Revision)))
+            {
+                if(update.Id=="zapret")zapretStaged=true;
+                if(update.Id=="sing-box")singStaged=true;
+                StatusFor(update.Id).Text=ComponentUpdates.RevisionLabel(update.Revision)+" · применится при следующем запуске";
             }
             var available = coreUpdates.Where(u => u.Available).Select(u => u.Name).ToArray();
             UpdateBanner.Visibility = available.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            UpdateNotice.Text = "Обновления: " + string.Join(", ", available) + ". Проверенные пакеты применятся при следующем запуске.";
-            UpdatesStatus.Text = $"Проверено {DateTime.Now:dd.MM.yyyy HH:mm}. Ошибок: {errors}. Подготовлено ядер: {PendingUpdates.Cores(store).Count}.";
+            UpdateNotice.Text = pending.Count>0 ? "Обновления компонентов готовы. Перезапусти Tunnelito." : "Доступны обновления компонентов.";
+            UpdatesStatus.Text = errors>0 ? $"Проверка завершена с ошибками ({errors}). Подробнее в строках компонентов." :
+                pending.Count>0 ? "Перезапусти Tunnelito, чтобы применить обновления компонентов." :
+                $"Последняя проверка · {DateTime.Now:dd.MM в HH:mm}";
+        }
+        catch(ReleaseLimit limit)
+        {
+            bool auto=store.Settings.CheckComponentUpdates && updateTimer.IsEnabled;
+            var time=limit.Until.ToLocalTime().ToString("HH:mm:ss");
+            UpdatesStatus.Text=limit.Message+(auto ? $" Повторим в {time}." : $" Попробуй после {time}.");
+            if(auto)updateTimer.Interval=limit.Until-DateTimeOffset.UtcNow+TimeSpan.FromSeconds(1);
         }
         catch (OperationCanceledException) { UpdatesStatus.Text = "Проверка обновлений отменена."; }
         finally { updatesBusy = false; RefreshUpdateButtons(); }
     }
-    static string Describe(ComponentUpdate update) => "Сейчас: " + update.Current + "\nВ источнике: " + ComponentUpdates.RevisionLabel(update.Revision) + "\n" + update.Status;
+    System.Windows.Controls.TextBlock StatusFor(string id)=>id switch
+    {
+        "zapret"=>ZapretUpdateStatus, "sing-box"=>SingUpdateStatus, "Xray"=>XrayUpdateStatus,
+        "mihomo"=>MihomoUpdateStatus, _=>throw new ArgumentOutOfRangeException(nameof(id))
+    };
+    static string Describe(ComponentUpdate update) =>
+        update.Available ? update.Current+" → "+ComponentUpdates.RevisionLabel(update.Revision) :
+        update.Current+" · "+update.Status;
     void GuardUpdate()
     {
         if (closing || updatesBusy || session.Busy || automationBusy || session.ProxyRunning || session.ZapretRunning) throw new InvalidOperationException("Сначала останови VPN и zapret и дождись завершения операций.");
     }
     async Task Install(ComponentUpdate? update)
     {
+        if (update?.Id=="zapret" && update.Available && (session.ProxyRunning || session.ZapretRunning))
+        {
+            await CheckUpdates();
+            return;
+        }
         GuardUpdate();
         if (update == null || !update.Available) throw new InvalidOperationException("Сначала проверь обновления.");
         var version = ComponentUpdates.RevisionLabel(update.Revision);
@@ -97,18 +150,14 @@ public partial class Workspace
             if (session.Busy || automationBusy || session.ProxyRunning || session.ZapretRunning) throw new InvalidOperationException("Во время загрузки запущен компонент. Обновление не применено; останови его и повтори.");
             if (update.Id == "sing-box") await ValidateNewSingBox(executable, updateCancel.Token);
             updateCancel.Token.ThrowIfCancellationRequested();
-            var initialStrategies = update.Id == "zapret" && string.IsNullOrWhiteSpace(store.Settings.ZapretArgs) ? FlowsealStrategies.Load(executable) : null;
-            if (update.Id == "sing-box") store.Settings.Engines["sing-box"] = executable; else store.Settings.ZapretExe = executable;
-            if (initialStrategies != null)
-            {
-                store.Settings.ZapretArgs = initialStrategies[0].Arguments;
-                if (string.IsNullOrWhiteSpace(store.Settings.StrategyList)) store.Settings.StrategyList = FlowsealStrategies.Format(initialStrategies);
-            }
-            store.Settings.ComponentInstalls[update.Id] = new(update.Revision, executable, old, DateTimeOffset.UtcNow);
+            if (update.Id == "sing-box") store.Settings.Engines["sing-box"] = executable;
+            else { await ValidateNewZapret(executable,updateCancel.Token); Flowseal2.Bind(store.Settings, executable); }
+            store.Settings.ComponentInstalls[update.Id] = new(update.Revision, executable, old, DateTimeOffset.UtcNow,
+                update.Id=="zapret" ? oldArgs : null, update.Id=="zapret" ? oldStrategies : null);
             try { store.Save(); activated = true; }
             catch { if (update.Id == "sing-box") store.Settings.Engines["sing-box"] = old; else store.Settings.ZapretExe = old; store.Settings.ZapretArgs = oldArgs; store.Settings.StrategyList = oldStrategies; if (receipt == null) store.Settings.ComponentInstalls.Remove(update.Id); else store.Settings.ComponentInstalls[update.Id] = receipt; throw; }
             if (update.Id == "sing-box") SingExe.Text = executable; else ZapretExe.Text = executable;
-            if (update.Id == "zapret" && string.IsNullOrWhiteSpace(oldArgs)) { ZapretArgs.Text = store.Settings.ZapretArgs; StrategyList.Text = store.Settings.StrategyList; }
+            if (update.Id == "zapret") { ZapretArgs.Text = store.Settings.ZapretArgs; StrategyList.Text = store.Settings.StrategyList; }
             UpdatesStatus.Text = update.Name + " обновлён. Запуск — отдельной кнопкой."; Write(UpdatesStatus.Text);
         }
         catch (Exception ex) { UpdatesStatus.Text = ex is OperationCanceledException ? "Обновление отменено. Прежний компонент сохранён." : "Обновление не применено: " + ex.Message; throw; }
@@ -147,14 +196,12 @@ public partial class Workspace
     async Task ValidateNewZapret(string executable,CancellationToken cancellation)
     {
         var settings=System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.Text.Json.JsonSerializer.Serialize(store.Settings))!;
-        settings.ZapretArgs=CoreRepair.RebindZapret(settings.ZapretArgs,settings.ZapretExe,executable);
-        settings.ZapretExe=executable;
-        if(string.IsNullOrWhiteSpace(settings.ZapretArgs))settings.ZapretArgs=FlowsealStrategies.Load(executable)[0].Arguments;
+        Flowseal2.Bind(settings,executable);
         foreach(var mode in new[]{ConnectionMode.ZapretOnly,ConnectionMode.Combined})
         {
-            var start=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            var start=new ProcessStartInfo(executable){WorkingDirectory=System.IO.Path.GetDirectoryName(executable)!,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
             start.ArgumentList.Add("--dry-run");
-            foreach(var arg in RuntimePolicy.ZapretArguments(settings,mode))start.ArgumentList.Add(arg);
+            foreach(var arg in Flowseal2.Compile(executable,RuntimePolicy.ZapretArguments(settings,mode)))start.ArgumentList.Add(arg);
             using var process=Process.Start(start)??throw new InvalidOperationException("Не удалось проверить новый zapret.");
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(cancellation);timeout.CancelAfter(TimeSpan.FromSeconds(15));
             var output=process.StandardOutput.ReadToEndAsync();var error=process.StandardError.ReadToEndAsync();
@@ -165,7 +212,13 @@ public partial class Workspace
     void AutoUpdatesChanged(object sender, RoutedEventArgs e) => Safe(() =>
     {
         store.Settings.CheckComponentUpdates = AutoUpdates.IsChecked == true; store.Save();
-        if (store.Settings.CheckComponentUpdates) { updateTimer.Start(); Safe(CheckUpdates); } else { updateTimer.Stop(); if (!installingUpdate) updateCancel.Cancel(); PendingUpdates.Cancel(store); }
+        if (store.Settings.CheckComponentUpdates) { updateTimer.Start(); Safe(CheckUpdates); } else { updateTimer.Stop(); if (!installingUpdate) updateCancel.Cancel(); PendingUpdates.Cancel(store);
+            if(singStaged && singUpdate!=null)SingUpdateStatus.Text=Describe(singUpdate);
+            if(zapretStaged && zapretUpdate!=null)ZapretUpdateStatus.Text=Describe(zapretUpdate);
+            singStaged=zapretStaged=false;
+            UpdatesStatus.Text="Автоматическая проверка выключена.";
+            RefreshUpdateButtons();
+        }
         return Task.CompletedTask;
     });
     void OpenUpdatesClick(object sender, RoutedEventArgs e) => Tabs.SelectedIndex = 6;
@@ -191,7 +244,12 @@ public partial class Workspace
         GuardUpdate(); var record = store.Settings.ComponentInstalls.GetValueOrDefault(id) ?? throw new InvalidOperationException("Предыдущая установка не сохранена.");
         if (!File.Exists(record.PreviousExecutable)) throw new InvalidOperationException("Прежний EXE недоступен. Укажи путь на вкладке «Ядра».");
         if (MessageBox.Show(Window.GetWindow(this), "Вернуть прежний путь к " + id + "?\n" + record.PreviousExecutable, "Откат компонента", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        if (id == "sing-box") { store.Settings.Engines[id] = record.PreviousExecutable; SingExe.Text = record.PreviousExecutable; } else { store.Settings.ZapretExe = record.PreviousExecutable; ZapretExe.Text = record.PreviousExecutable; }
+        if (id == "sing-box") { store.Settings.Engines[id] = record.PreviousExecutable; SingExe.Text = record.PreviousExecutable; } else { if(record.PreviousArgs!=null) {
+            store.Settings.ZapretExe=record.PreviousExecutable;
+            store.Settings.ZapretArgs=record.PreviousArgs;
+            store.Settings.StrategyList=record.PreviousStrategies??"";
+        } else Flowseal2.Bind(store.Settings, record.PreviousExecutable);
+        ZapretExe.Text=store.Settings.ZapretExe; ZapretArgs.Text=store.Settings.ZapretArgs; StrategyList.Text=store.Settings.StrategyList; }
         store.Settings.ComponentInstalls.Remove(id); store.Save(); UpdatesStatus.Text = "Прежний компонент выбран. Запуск — вручную.";
     }
     void RollbackSingClick(object sender, RoutedEventArgs e) => Safe(() => { Rollback("sing-box"); return Task.CompletedTask; });

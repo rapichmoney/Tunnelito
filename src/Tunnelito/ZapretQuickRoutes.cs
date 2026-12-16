@@ -5,7 +5,7 @@ public static class ZapretQuickRoutes
     public static string[] Apply(string[] arguments, IEnumerable<QuickRoute> routes, string executable = "", bool voiceUdpDesync = true)
     {
         var entries = routes.Where(r => r.Zapret).ToArray();
-        if (entries.Length == 0) return arguments;
+        if (entries.Length == 0) return Flowseal2.Compile(executable, arguments);
         foreach (var entry in entries) QuickRouting.Validate(entry);
         if(entries.Any(e=>e.Kind=="domain_keyword"))throw new InvalidOperationException("Для zapret выбери точный домен, домен с поддоменами или IP. Слово в домене не задаёт безопасный фильтр winws.");
         // Reuse the first TCP strategy, including payload files and repeat/cutoff settings.
@@ -44,7 +44,7 @@ public static class ZapretQuickRoutes
                 DiscordScope.AddVoiceProfiles(result, executable, entry.Kind == "ip_cidr" ? "1-65535" : "19294-19344,50000-65535", entry.Kind == "ip_cidr" ? [entry.Value] : null);
             }
         }
-        return result.ToArray();
+        return Flowseal2.Compile(executable, result.ToArray());
     }
 
     static void Scope(List<string> arguments, QuickRoute route)

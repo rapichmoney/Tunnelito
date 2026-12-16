@@ -239,35 +239,68 @@ public partial class MainWindow
     }
     void OrbitPasteSubscription(object sender,RoutedEventArgs e)=>PasteFromClipboard(sender,e);
     void OrbitSettingsClick(object sender,RoutedEventArgs e)=>ShowOrbitSettings(OrbitSettingsDrawer.Visibility!=Visibility.Visible||!OrbitSettingsDrawer.IsHitTestVisible);
+    EventHandler? drawerFrame;
+    void StopDrawerFrames()
+    {
+        if (drawerFrame==null) return;
+        CompositionTarget.Rendering-=drawerFrame;
+        drawerFrame=null;
+    }
     void ShowOrbitSettings(bool show)
     {
-        if(legacyUi){if(show)SelectPage(3);return;}
-        if(show){CancelPageExit();LoadSharedConnection();LoadModernStartup();StartupPanel.Visibility=Visibility.Visible;SettingsPage.Visibility=Visibility.Visible;}
-        if(OrbitHome.IsVisible && (show || OrbitSettingsDrawer.IsVisible)) PauseScene();
-        var drawer = OrbitSettingsDrawer;
-        if (!show && drawer.Visibility == Visibility.Collapsed) return;
-        drawer.IsHitTestVisible = show;
-        if (show) drawer.Visibility = Visibility.Visible;
-        UpdateOrbitPlayback();
-        var shift = drawer.RenderTransform as TranslateTransform ?? new TranslateTransform();
-        drawer.RenderTransform = shift;
-        var from = shift.HasAnimatedProperties ? shift.X : show ? 24 : 0;
-        shift.X = show ? 0 : 24;
-        if (!OrbitMotion)
+        if (legacyUi) { if (show) SelectPage(3); return; }
+        var drawer=OrbitSettingsDrawer;
+        bool hidden=drawer.Visibility!=Visibility.Visible;
+        if (show==(!hidden && drawer.IsHitTestVisible)) return;
+        StopDrawerFrames();
+        if (show)
         {
-            shift.BeginAnimation(TranslateTransform.XProperty,null);
-            if (!show) drawer.Visibility = Visibility.Collapsed;
-            UpdateOrbitPlayback();
-            return;
+            CancelPageExit();
+            if (hidden)
+            {
+                LoadSharedConnection();
+                LoadModernStartup();
+                StartupPanel.Visibility=Visibility.Visible;
+                SettingsPage.Visibility=Visibility.Visible;
+            }
         }
-        var slide = UiMotion.Curve(from,shift.X,show ? 220 : 155);
-        if (!show) slide.Completed += (_,_) =>
+        if (OrbitHome.IsVisible) PauseScene();
+        var shift=drawer.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        drawer.RenderTransform=shift;
+        double width=drawer.Width;
+        double start=hidden ? width : shift.X;
+        double end=show ? 0 : width;
+        shift.X=start;
+        drawer.IsHitTestVisible=show;
+        drawer.Visibility=Visibility.Visible;
+        UpdateOrbitPlayback();
+
+        void Finish()
         {
-            if (drawer.IsHitTestVisible) return;
-            drawer.Visibility = Visibility.Collapsed;
+            StopDrawerFrames();
+            shift.X=end;
+            drawer.CacheMode=null;
+            if (!show) drawer.Visibility=Visibility.Collapsed;
             UpdateOrbitPlayback();
+        }
+        if (!OrbitMotion || Math.Abs(start-end)<1) { Finish(); return; }
+
+        drawer.CacheMode ??= new BitmapCache { EnableClearType=true, SnapsToDevicePixels=true };
+        double duration=Math.Max(90,(show?320:245)*Math.Sqrt(Math.Abs(start-end)/width));
+        double elapsed=0;
+        TimeSpan? previous=null;
+        drawerFrame=(_,args)=>
+        {
+            if (!OrbitMotion || !IsVisible || WindowState==WindowState.Minimized) { Finish(); return; }
+            var now=((RenderingEventArgs)args).RenderingTime;
+            // Do not skip the middle of the slide after a slow layout or a missed frame.
+            if (previous is {} last) elapsed+=Math.Clamp((now-last).TotalMilliseconds,0,48);
+            previous=now;
+            if (elapsed>=duration) { Finish(); return; }
+            double progress=.5-.5*Math.Cos(Math.PI*elapsed/duration);
+            shift.X=start+(end-start)*progress;
         };
-        shift.BeginAnimation(TranslateTransform.XProperty,slide);
+        CompositionTarget.Rendering+=drawerFrame;
     }
     void OrbitOpenConnection(object sender,RoutedEventArgs e)
     {

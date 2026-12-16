@@ -70,12 +70,12 @@ static class Program
                     var serverActions=(Button)window.FindName("ServerActions");
                     serverActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump();
-                    Check(serverActions.ContextMenu is {IsOpen:true} && serverActions.ContextMenu.Items.OfType<MenuItem>().Count()==6,"Server actions require explicit menu selection");
-                    serverActions.ContextMenu!.IsOpen=false;
+                    Check(((StackPanel)window.FindName("ServerActionList")).Children.OfType<Button>().Count(b=>b.IsVisible)==6,"Server actions require explicit menu selection");
+                    serverActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump();
                     var navigation=(StackPanel)window.FindName("Navigation");
                     var navigationBlock=(StackPanel)navigation.Parent;
-                    Check(DockPanel.GetDock(navigationBlock)==Dock.Bottom&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Name=="VersionButton"),"All sidebar navigation and settings share one bottom block");
+                    Check(Grid.GetRow(navigationBlock)==1&&navigationBlock.Children.OfType<Button>().Any(b=>b.Content?.ToString()=="Настройки")&&navigationBlock.Children.OfType<Button>().Any(b=>b.Name=="VersionButton"),"All sidebar navigation and settings share one bottom block");
                     Call(window,"ShowOrbitSettings",true);Pump();
                     var categories=(StackPanel)window.FindName("SettingsCategories");var categoryPage=(StackPanel)window.FindName("SettingsCategoryPage");
                     Check(categories.Children.Count>=8,"Settings uses task categories instead of an expanded control list");

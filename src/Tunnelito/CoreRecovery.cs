@@ -55,7 +55,7 @@ public static class CoreRecovery
     public static void Recover(Store store, Action<string> log)
     {
         if (!EngineSession.IsAdmin() || Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") != null) return;
-        const string script = "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='sing-box.exe' OR Name='winws.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine,@{Name='StartedTicks';Expression={$_.CreationDate.ToUniversalTime().Ticks}}); ConvertTo-Json -InputObject $p -Compress";
+        const string script = "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='sing-box.exe' OR Name='winws.exe' OR Name='winws2.exe'\" | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine,@{Name='StartedTicks';Expression={$_.CreationDate.ToUniversalTime().Ticks}}); ConvertTo-Json -InputObject $p -Compress";
         var info = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes("[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script)) }) info.ArgumentList.Add(arg);
         using var query = Process.Start(info)!;
@@ -86,7 +86,7 @@ public static class CoreRecovery
         {
             try { if (Stop(candidate)) recoveredParents.Add(candidate.ParentProcessId); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException) { log("Прежнее ядро не завершено: " + ex.Message); }
         }
-        foreach (var candidate in candidates.Where(c => recoveredParents.Contains(c.ParentProcessId) && Path.GetFileName(c.ExecutablePath)?.Equals("winws.exe", StringComparison.OrdinalIgnoreCase) == true && ComponentPath(c, "zapret", store.Settings.ZapretExe) && Orphan(c)))
+        foreach (var candidate in candidates.Where(c => recoveredParents.Contains(c.ParentProcessId) && (Path.GetFileName(c.ExecutablePath)?.Equals("winws.exe", StringComparison.OrdinalIgnoreCase) == true || Flowseal2.IsV2(c.ExecutablePath)) && ComponentPath(c, "zapret", store.Settings.ZapretExe) && Orphan(c)))
             try { Stop(candidate); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException) { log("Прежний zapret не завершён: " + ex.Message); }
     }
 }

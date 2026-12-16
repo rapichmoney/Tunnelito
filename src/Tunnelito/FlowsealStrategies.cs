@@ -7,14 +7,14 @@ public static class FlowsealStrategies
 {
     public static List<Strategy> Load(string executable)
     {
-        if (!File.Exists(executable)) throw new InvalidOperationException("Укажи существующий bin/winws.exe на вкладке «Ядра».");
+        if (!File.Exists(executable)) throw new InvalidOperationException("Укажи существующий winws.exe или winws2.exe на вкладке «Ядра».");
         var bin = Path.GetDirectoryName(Path.GetFullPath(executable))!;
-        if (!Path.GetFileName(bin).Equals("bin", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Выбери bin/winws.exe из распакованного набора Flowseal.");
+        if (!Path.GetFileName(bin).Equals("bin", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Выбери winws.exe или winws2.exe из распакованного набора Flowseal.");
         var root = Directory.GetParent(bin)!.FullName;
         var result = new List<Strategy>(); var seen = new HashSet<string>();
         foreach (var file in Directory.GetFiles(root, "general*.bat").Order(StringComparer.OrdinalIgnoreCase))
         {
-            var args = ParseTcp(File.ReadAllText(file), bin);
+            var args = Flowseal2.IsV2(executable) ? Flowseal2.StrategyKey(file) : ParseTcp(File.ReadAllText(file), bin);
             if (args.Length > 0 && seen.Add(args)) result.Add(new("Flowseal / " + Path.GetFileNameWithoutExtension(file), args));
         }
         if (result.Count == 0) throw new InvalidOperationException("В наборе не найдены поддерживаемые TCP-стратегии Flowseal.");

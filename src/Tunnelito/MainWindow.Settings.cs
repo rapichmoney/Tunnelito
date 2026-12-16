@@ -35,11 +35,49 @@ public partial class MainWindow
         try{backend.ModernEnableSubscriptionTraffic();RefreshFromBackend();Toast("Системный прокси настроен для выбранного сервера. Включи VPN, затем проверь HTTPS.");}
         catch(Exception ex){Toast(ex.Message);}
     }
+    bool settingUpZapret;
+    void CancelSetupClick(object sender,RoutedEventArgs e)
+    {
+        ZapretCancelButton.IsEnabled=false;
+        ZapretSetupStatus.Text="Отменяю проверку…";
+        backend.CancelZapretSetup();
+    }
+    async void SetupZapretClick(object sender,RoutedEventArgs e)
+    {
+        if(settingUpZapret)return;
+        settingUpZapret=true;
+        ZapretSetupButton.IsEnabled=ZapretManual.IsEnabled=false;
+        ZapretManual.IsExpanded=false;
+        ZapretCancelButton.IsEnabled=true;
+        ZapretCancelButton.Visibility=ZapretSetupStatus.Visibility=Visibility.Visible;
+        ZapretSetupStatus.Text="Готовлю проверку…";
+        try
+        {
+            var result=await backend.ModernSetupZapret(text=>{
+                ZapretSetupStatus.Text=text;
+                if(text.StartsWith("Сохраняю"))ZapretCancelButton.IsEnabled=false;
+            });
+            RefreshFromBackend();LoadZapretStrategies();
+            ZapretSetupStatus.Text=result;Toast(result);
+        }
+        catch(OperationCanceledException){ZapretSetupStatus.Text="Настройка отменена.";}
+        catch(Exception ex){ZapretSetupStatus.Text=ex.Message;}
+        finally
+        {
+            ZapretCancelButton.Visibility=Visibility.Collapsed;
+            ZapretSetupButton.IsEnabled=ZapretManual.IsEnabled=true;
+            settingUpZapret=false;
+        }
+    }
     void LoadZapretStrategies()
     {
         try
         {
             var p=backend.ModernStore.Settings;
+            bool vpn=backend.ModernSession.ProxyRunning;
+            bool discord=p.ConditionalRouting?vpn:p.ZapretDiscordOnly;
+            ZapretSetupHint.Text="Проверим напрямую доступ к "+(discord?"Discord":"Discord и YouTube")+", сохраним подходящую стратегию и включим zapret."+
+                (vpn&&!backend.ModernSession.ZapretRunning?" VPN может ненадолго переподключиться.":"");
             var strategies=FlowsealStrategies.Resolve(p.ZapretExe,p.StrategyList);
             if(!string.IsNullOrWhiteSpace(p.ZapretArgs)&&!strategies.Any(s=>s.Arguments==p.ZapretArgs))strategies.Insert(0,new Strategy("Текущая сохранённая стратегия",p.ZapretArgs));
             ZapretStrategyChoice.ItemsSource=strategies;
@@ -53,7 +91,7 @@ public partial class MainWindow
         try
         {
             if(ZapretStrategyChoice.SelectedItem is not Strategy strategy)throw new InvalidOperationException("Выбери стратегию из списка.");
-            backend.ModernSaveZapretStrategy(strategy);RefreshFromBackend();
+            backend.ModernSaveZapretStrategy(strategy);ZapretSetupStatus.Visibility=Visibility.Collapsed;RefreshFromBackend();
             ZapretStrategyMessage.Text="Сохранена: "+strategy.Name+". Автоподбор отключён. Стратегия будет использована при включении zapret.";
         }
         catch(Exception ex){ZapretStrategyMessage.Text=ex.Message;}

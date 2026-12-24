@@ -11,25 +11,51 @@ public partial class MainWindow
         if (!BuildEdition.Developer)
         {
             var folder = backend.ModernStore.Folder;
-            try { if (!HttpsCertificate.Trusted(folder)) return; }
-            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Проверка сертификата: " + ex.Message); return; }
-            var legacy = new StackPanel { Tag="LegacyCertificate" };
-            var note = new TextBlock { Text="В Windows остался доверенный сертификат Tunnelito. Эта версия работает без перехвата HTTPS. Удаление доверия также затронет Dev.", TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,0,0,12) };
-            var removeTrust = new Button { Content="Убрать доверие к сертификату Tunnelito" };
-            removeTrust.Click += (_,_) =>
+            var certificates = new StackPanel { Tag = "ExperimentalCertificates" };
+            certificates.Children.Add(new TextBlock
+            {
+                Text = "Здесь можно изменить доверие Windows к локальному сертификату Tunnelito, который используется в Dev для HTTPS.",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+            certificates.Children.Add(status);
+            var certificateActions = new WrapPanel();
+            var installCertificate = new Button { Content = "Установить сертификат", Margin = new Thickness(0, 0, 8, 8) };
+            var removeCertificate = new Button { Content = "Убрать доверие", Margin = new Thickness(0, 0, 8, 8) };
+            certificateActions.Children.Add(installCertificate);
+            certificateActions.Children.Add(removeCertificate);
+            certificates.Children.Add(certificateActions);
+
+            void RefreshCertificate()
+            {
+                var trusted = HttpsCertificate.Trusted(folder);
+                status.Text = trusted
+                    ? "Сертификат доверен для текущего пользователя Windows."
+                    : "Сертификат Tunnelito отсутствует в доверенных корневых сертификатах.";
+                installCertificate.IsEnabled = !trusted;
+                removeCertificate.IsEnabled = trusted;
+            }
+
+            void UpdateCertificate(Action action)
             {
                 try
                 {
-                    HttpsCertificate.Remove(folder);
-                    if (HttpsCertificate.Trusted(folder)) throw new InvalidOperationException("Сертификат остался в хранилище Windows.");
-                    note.Text="Windows больше не доверяет этому сертификату.";
-                    removeTrust.Visibility=Visibility.Collapsed;
+                    action();
+                    RefreshCertificate();
                 }
-                catch (Exception ex) { note.Text=ex.Message; }
+                catch (Exception ex) { status.Text = ex.Message; }
+            }
+
+            installCertificate.Click += (_, _) =>
+            {
+                if (MessageBox.Show(this, "Добавить локальный корневой сертификат Tunnelito в доверенные для текущего пользователя Windows?",
+                    "Сертификат Tunnelito", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    UpdateCertificate(() => HttpsCertificate.Install(folder));
             };
-            legacy.Children.Add(note);
-            legacy.Children.Add(removeTrust);
-            SettingsPage.Children.Add(legacy);
+            removeCertificate.Click += (_, _) => UpdateCertificate(() => HttpsCertificate.Remove(folder));
+            UpdateCertificate(() => { });
+            SettingsPage.Children.Add(certificates);
             return;
         }
         var panel=new StackPanel{Margin=new Thickness(0,20,0,12)};

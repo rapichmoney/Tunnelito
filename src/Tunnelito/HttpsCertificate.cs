@@ -29,7 +29,6 @@ public static class HttpsCertificate
     }
     public static string Install(string folder)
     {
-        if (!BuildEdition.Developer) throw new NotSupportedException("Установка сертификата доступна только в Tunnelito Dev.");
         using var certificate=Load(folder);using var root=new X509Store(StoreName.Root,StoreLocation.CurrentUser);root.Open(OpenFlags.ReadWrite);
         if(root.Certificates.Find(X509FindType.FindByThumbprint,certificate.Thumbprint,false).Count==0){using var publicOnly=X509CertificateLoader.LoadCertificate(certificate.RawData);root.Add(publicOnly);}return certificate.Thumbprint;
     }

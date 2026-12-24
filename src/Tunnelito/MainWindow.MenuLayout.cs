@@ -151,8 +151,8 @@ public partial class MainWindow
                 AddDetail("DNS и профиль","Параметры выбранного сервера",1);
                 if (BuildEdition.Developer) AddDetail("Диагностика","Маршруты и параметры обхода",4);
             }
-            else if(item is StackPanel {Tag:"LegacyCertificate"} legacy)
-                AddPage("Сертификат Tunnelito","Управление доверием Windows",legacy);
+            else if(item is StackPanel {Tag:"ExperimentalCertificates"} certificates)
+                AddPage("Экспериментальные функции","Сертификат Tunnelito",certificates);
             else if(item is StackPanel https && https.Children.OfType<TextBlock>().Any(t=>t.Text=="Зависимые запросы HTTPS"))
                 AddPage("HTTPS и сертификаты","Перехват, исключения и доверие",https);
             else if(!connectionSeen)appearance.Children.Add(item);

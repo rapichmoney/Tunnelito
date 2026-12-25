@@ -97,8 +97,12 @@ static class Program
             paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(200);
             if(!hint.Text.Contains("Не удалось") || !paste.IsEnabled)throw new Exception("No retry");
+            Clipboard.SetText("happ://crypt5/dummy");
+            paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(200);
+            if(!hint.Text.Contains("HTTPS") || !paste.IsEnabled)throw new Exception("No protected link guidance");
             var data=new DataObject();
-            data.SetText(link);
+            data.SetText("v2raytun://import/"+Uri.EscapeDataString(link));
             data.SetImage(BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,new byte[16],8));
             Clipboard.SetDataObject(data);
             paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

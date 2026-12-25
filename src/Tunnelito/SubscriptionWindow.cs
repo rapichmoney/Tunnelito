@@ -20,7 +20,7 @@ public sealed class SubscriptionWindow : ThemedWindow
         panel.Children.Add(new TextBlock { Text = "Подписки", FontSize = 23, FontWeight = FontWeights.SemiBold });
         panel.Children.Add(new TextBlock { Text = "Выбери сохранённую подписку для обновления или вставь новую ссылку. Перед импортом можно выбрать серверы.", Style = (Style)FindResource("Caption"), Margin = new Thickness(0,8,0,16) });
         var saved = new ComboBox { ItemsSource = existing, Margin = new Thickness(0,0,0,14) }; panel.Children.Add(saved);
-        panel.Children.Add(new TextBlock { Text = "Подписка HTTPS / Happ, ссылка VLESS / VMess / Trojan / Shadowsocks или JSON", Style = (Style)FindResource("Label") });
+        panel.Children.Add(new TextBlock { Text = "Ссылка на подписку, ссылка из VPN-клиента или конфигурация сервера", TextWrapping=TextWrapping.Wrap, Style = (Style)FindResource("Label") });
         var address = new TextBox { Text = initialUrl, TextWrapping = TextWrapping.Wrap }; panel.Children.Add(address);
         panel.Children.Add(new TextBlock { Text = "Группа для новых серверов", Style = (Style)FindResource("Label") });
         var name = new TextBox { Text = initialGroup }; panel.Children.Add(name);

@@ -41,7 +41,7 @@ public partial class MainWindow
         try
         {
             var part=qrParts.Accept(text.Trim());if(part.Text==null){Toast($"Считано QR-кодов: {part.Read} из {part.Total}. Считай оставшиеся части; настройки пока не менялись.");return;}
-            text=part.Text;
+            text=ClientLinks.Read(part.Text);
             if(DomainRuleTransfer.IsExport(text)){OpenDomainBatch(text);return;}
             rulesDialogOpen=true;
             if(QrShare.IsInput(text))
@@ -72,6 +72,7 @@ public partial class MainWindow
             string value=data.Files.FirstOrDefault()??data.Text;
             if(data.Files.Length>0&&new[]{".png",".jpg",".jpeg",".bmp",".gif",".tif",".tiff"}.Contains(Path.GetExtension(value).ToLowerInvariant())){await AcceptQrImage(QrImages.Load(value));return;}
             if(value.StartsWith("tunnelito-",StringComparison.Ordinal)||value.StartsWith("happ://",StringComparison.OrdinalIgnoreCase)||value.TrimStart().StartsWith('{')||new[]{"vless://","vmess://","trojan://","ss://"}.Any(p=>value.StartsWith(p,StringComparison.OrdinalIgnoreCase))){await AcceptQrText(value);return;}
+            if(ClientLinks.Wrapped(value.Trim())){await AcceptQrText(value);return;}
             var candidate=OverlayDrops.Rule(value);
             if(Uri.TryCreate(value,UriKind.Absolute,out var uri)&&uri.Scheme=="https")
             {

@@ -31,6 +31,7 @@ public partial class MainWindow
         if(rulesDialogOpen){Toast("Сначала закрой текущее окно настройки.");return;}
         if(data.Files.Length==1&&TryImportDomainExportFile(data.Files[0]))return;
         if(data.Files.Length==0&&DomainRuleTransfer.IsExport(data.Text)){OpenDomainBatch(data.Text);return;}
+        if(data.Files.Length==0&&ClientLinks.Wrapped(data.Text.Trim())){await AcceptQrText(data.Text);return;}
         if(!IsVisible||WindowState==WindowState.Minimized)ShowFromTray();else Activate();
         WakeQuietMode();rulesDialogOpen=true;
         try

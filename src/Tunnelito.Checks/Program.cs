@@ -715,6 +715,22 @@ Check(Subscriptions.Address("happ://add/https://subscriptions.example.org/privat
 Reject(() => Subscriptions.Address("http://subscriptions.example.org/private"), "Subscriptions reject unencrypted URLs");
 Reject(() => Subscriptions.Address("https://user:password@subscriptions.example.org/private"), "Subscription URLs reject embedded credentials");
 var fixtureLink = $"vless://{id}@example.org:443?security=none#Fixture";
+{
+    const string src="https://subscriptions.example.org/a%2Fb?key=abc+def%3D&format=x";
+    var encoded=Uri.EscapeDataString(src);
+    foreach(var wrapped in new[]{"happ://add/"+src,"v2raytun://import/"+src,"Hiddify://import/"+src+"#Group",
+        "hiddify://install-sub?url="+encoded+"#Title","clash://install-config?url="+encoded+"&name=test",
+        "clash-verge://install-config?url="+encoded,"karing://install-config?url="+encoded,
+        "streisand://import/"+encoded,"sing-box://import-remote-profile?url="+encoded+"#Demo","v2raytun://import/happ://add/"+src})
+        Check(Subscriptions.IsInput(wrapped)&&Subscriptions.StoredAddress(wrapped)==src &&
+            Subscriptions.Address(wrapped).IdnHost=="subscriptions.example.org","Provider address preserved for "+wrapped.Split(':')[0]);
+    var profile="v2raytun://import/"+Uri.EscapeDataString(fixtureLink);
+    Check(!Subscriptions.IsInput(profile)&&Subscriptions.ParseProfileLink(profile).Profile.Name=="Fixture","Wrapped profile preserves name");
+    foreach(var invalid in new[]{"clash://install-config?url="+encoded+"&url="+encoded,"v2raytun://import/http://example.org",
+        "hiddify://import/https://a:b@example.org","clash://install-config?url=file%3A%2F%2F%2Fa","happ://crypt5/dummy",
+        "v2raytun://import/"+encoded+"%0D%0A","happ://add/happ://add/happ://add/happ://add/happ://add/"+src})
+        Reject(()=>Subscriptions.StoredAddress(invalid),"Reject invalid import "+invalid.Split(':')[0]);
+}
 var secondFixtureLink = $"vless://{id}@example.net:443?security=none#Second";
 var subscriptionFeedFixture = Subscriptions.Parse(B64(fixtureLink+"\n"+fixtureLink+"\n"+secondFixtureLink));
 Check(subscriptionFeedFixture.Profiles.Count == 2 && subscriptionFeedFixture.Warnings.Count == 0,"Base64 subscription decodes and deduplicates servers");

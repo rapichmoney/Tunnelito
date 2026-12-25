@@ -301,7 +301,7 @@ public partial class Workspace : UserControl
             if(RuleListImportRequested==null)throw new InvalidOperationException("Открой «Приложения и правила → Импорт списка» для этого файла.");
             RuleListImportRequested(text);return;
         }
-        var result = ImportParser.Parse(text);
+        var result = Subscriptions.ParseProfileLink(text);
         var preview = new ImportWindow(result) { Owner = Window.GetWindow(this) };
         if (preview.ShowDialog() != true) return;
         if (!CanSwitch()) return;

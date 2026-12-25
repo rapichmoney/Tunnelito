@@ -61,6 +61,12 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     string WriteConfig(Profile p, bool check, Preferences settings, ConnectionMode mode)
     {
         var text = RuntimePolicy.Config(p, settings, mode);
+        if (p.Core == "Xray")
+        {
+            var executable = Executable(p, settings);
+            ValidateExecutable(executable, p.Core);
+            text = XrayConfigCompatibility.ForExecutable(text, executable);
+        }
         if (p.Core is "sing-box" or "Xray") _ = JsonTools.Object(text);
         var config = Path.Combine(store.Folder, p.Id + (check ? ".check" : ".runtime") + (p.Core == "mihomo" ? ".yaml" : ".json"));
         File.WriteAllText(config, text); return config;

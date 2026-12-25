@@ -53,7 +53,7 @@ public partial class MainWindow : Window
         InitializeTransitions();
         Width=Math.Min(legacyUi?1320:1380,SystemParameters.WorkArea.Width-32);Height=Math.Min(legacyUi?920:900,SystemParameters.WorkArea.Height-32);
         MinWidth=Math.Min(legacyUi?1040:1000,Width);MinHeight=Math.Min(legacyUi?740:680,Height);
-        backend=new Workspace();backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
+        backend=new Workspace();backend.OpenUpdateLog+=OpenJournal;backend.RuleListImportRequested+=OpenDomainBatch;backend.ModernPrepareData();BackendHost.Content=backend;
         backend.ModernSession.Changed+=()=>Dispatcher.BeginInvoke(RefreshFromBackend);
         backend.ModernSession.UnexpectedVpnExit += () => Dispatcher.BeginInvoke(() =>
         {
@@ -168,7 +168,7 @@ public partial class MainWindow : Window
         int pid=session.ProxyRunning?session.Proxy!.Id:0;if(pid!=lastProcessId){lastProcessId=pid;if(session.ActiveProfile!=null)pendingRules.Remove(session.ActiveProfile.Id);}
         if(backend.ModernMessage.Length>0&&backend.ModernMessage!=lastMessage){lastMessage=backend.ModernMessage;Toast(ProgramJournal.Clean(lastMessage));}
 
-        if(JournalPanel.Visibility==Visibility.Visible)Journal.Text=backend.ModernLog;
+        if(JournalPanel.Visibility==Visibility.Visible)RefreshJournal();
         if(currentPage==4)RefreshConnections();
         UpdateConnectionClocks();RefreshTrayStatus();RefreshOrbit();RefreshHttpsStatus();
     }
@@ -389,7 +389,89 @@ public partial class MainWindow : Window
     }
     static void FadeIn(FrameworkElement element,double offset=0,int duration=180){if(App.Motion)element.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(duration)));}
     void ToggleAdvanced(object sender,RoutedEventArgs e){AdvancedPanel.Visibility=AdvancedPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;}
-    void ToggleJournal(object sender,RoutedEventArgs e){JournalPanel.Visibility=JournalPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;Journal.Text=backend.ModernLog;if(JournalPanel.Visibility==Visibility.Visible)HomeFrame.Height=double.NaN;else HomeFrame.SetBinding(HeightProperty,new System.Windows.Data.Binding("ActualHeight"){Source=Scroller});}
+    string? lastJournal;
+    void OpenJournal(string query)
+    {
+        JournalHistory.IsChecked=false;
+        ErrorsOnly.IsChecked=false;
+        JournalQuery.Text=query;
+        JournalPanel.Visibility=Visibility.Visible;
+        lastJournal=null;
+        RefreshJournal();
+        JournalQuery.Focus();
+        JournalQuery.SelectAll();
+        Journal.ScrollToHome();
+    }
+    void ToggleJournal(object sender,RoutedEventArgs e)
+    {
+        if(JournalPanel.Visibility==Visibility.Visible) JournalPanel.Visibility=Visibility.Collapsed;
+        else OpenJournal("");
+    }
+    void JournalKey(object sender,System.Windows.Input.KeyEventArgs e)
+    {
+        if(e.Key!=System.Windows.Input.Key.Escape)return;
+        JournalPanel.Visibility=Visibility.Collapsed;
+        e.Handled=true;
+    }
+    void FilterJournal(object sender,RoutedEventArgs e)
+    {
+        lastJournal=null;
+        if(JournalPanel?.IsVisible==true){RefreshJournal();Journal.ScrollToHome();}
+    }
+    string? savedLog;
+    async void HistoryClick(object sender,RoutedEventArgs e)
+    {
+        if(JournalHistory.IsChecked==true)
+        {
+            JournalHistory.IsEnabled=false;
+            savedLog=null;
+            Journal.Clear();
+            JournalCount.Text="Читаю записи…";
+            try { savedLog=await Task.Run(ReadRecentJournal); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+            {
+                JournalCount.Text="Не удалось прочитать файлы журнала. Сними отметку, чтобы увидеть текущий запуск.";
+                return;
+            }
+            finally { JournalHistory.IsEnabled=true; }
+        }
+        FilterJournal(sender,e);
+    }
+    static string ReadRecentJournal()
+    {
+        var result=new StringBuilder();
+        foreach(var row in ProgramJournal.Snapshot())
+        {
+            try
+            {
+                using var doc=System.Text.Json.JsonDocument.Parse(row);
+                var root=doc.RootElement;
+                if(root.ValueKind==System.Text.Json.JsonValueKind.Object &&
+                    root.TryGetProperty("time",out var time) && time.ValueKind==System.Text.Json.JsonValueKind.String &&
+                    time.TryGetDateTimeOffset(out var stamp) &&
+                    root.TryGetProperty("message",out var text) && text.ValueKind==System.Text.Json.JsonValueKind.String)
+                    result.AppendLine($"{stamp.LocalDateTime:dd.MM HH:mm:ss}  {ProgramJournal.Clean(text.GetString()!).ReplaceLineEndings(" ")}");
+            }
+            catch(System.Text.Json.JsonException) { }
+        }
+        return result.ToString();
+    }
+    void RefreshJournal()
+    {
+        var log=JournalHistory.IsChecked==true ? savedLog : backend.ModernLog;
+        if(log==null)return;
+        if(lastJournal==log)return;
+        lastJournal=log;
+        var query=JournalQuery.Text.Trim();
+        var rows=log.Split(["\r\n","\n"],StringSplitOptions.RemoveEmptyEntries)
+            .Where(line=>line.Contains(query,StringComparison.OrdinalIgnoreCase)
+                && (ErrorsOnly.IsChecked!=true || IsFailure(line))).Reverse().ToArray();
+        JournalCount.Text=rows.Length==0 ? (log.Length==0 ? "Записей пока нет" : "Совпадений нет. Измени запрос или отключи фильтр.") : $"{(JournalHistory.IsChecked==true ? "С диска" : "Текущий запуск")} · записей {rows.Length} · сначала новые";
+        var text=string.Join(Environment.NewLine,rows);
+        if(Journal.Text!=text)Journal.Text=text;
+    }
+    static bool IsFailure(string line)=>System.Text.RegularExpressions.Regex.IsMatch(line,
+        @"ошибк|не удалось|отклон|сбой|отложено|недоступ|исключение|failed|error|fatal|denied|timeout|exception",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     void OpenSettings(object sender,RoutedEventArgs e)=>SelectPage(3);
     void ShowAdvanced(int tab)
     {

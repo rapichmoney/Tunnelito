@@ -44,20 +44,42 @@ public partial class Workspace
         CheckUpdatesButton.IsEnabled = !updatesBusy;
         AutoUpdates.IsEnabled = !installingUpdate;
     }
+    internal event Action<string>? OpenUpdateLog;
+    string UpdateIssue(string id,string detail)
+    {
+        var reason=ProgramJournal.Clean(detail).Replace(" Подробности в журнале.","");
+        Write($"Не удалось обновить {id}. {reason}");
+        var open=new System.Windows.Controls.Button{Content="Открыть журнал",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)};
+        open.Click+=(_,_)=>OpenUpdateLog?.Invoke(id);
+        if(id=="Tunnelito") UpdateIssues.Children.Add(open);
+        else
+        {
+            var status=StatusFor(id);
+            var row=(System.Windows.Controls.DockPanel)status.Parent;
+            System.Windows.Controls.DockPanel.SetDock(open,System.Windows.Controls.Dock.Right);
+            row.Children.Insert(0,open);
+            issueButtons.Add((row,open));
+        }
+        return reason;
+    }
+    readonly List<(System.Windows.Controls.DockPanel Row,System.Windows.Controls.Button Button)> issueButtons=new();
     async Task CheckUpdates()
     {
         if (updatesBusy || askingUpdate || closing) return;
         updateTimer.Interval=TimeSpan.FromHours(6);
+        foreach(var item in issueButtons)item.Row.Children.Remove(item.Button);
+        issueButtons.Clear();
+        UpdateIssues.Children.Clear();
         updatesBusy = true; RefreshUpdateButtons(); UpdatesStatus.Text = "Проверяю официальные источники…";
         updateCancel.Dispose(); updateCancel = new(); var checker = new ComponentUpdates(store);
         int errors = 0;
         try
         {
-            if (!await CheckAppUpdates(updateCancel.Token)) errors++;
+            if (!await CheckAppUpdates(updateCancel.Token)) { errors++; UpdateIssue("Tunnelito",AppUpdateStatus.Text); }
             try { singUpdate = await checker.CheckSingBox(updateCancel.Token); SingUpdateStatus.Text = Describe(singUpdate); }
-            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { singUpdate = null; errors++; SingUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
+            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { singUpdate = null; errors++; SingUpdateStatus.Text = UpdateIssue("sing-box","Не удалось проверить. "+ex.Message); }
             try { zapretUpdate = await checker.CheckZapret(updateCancel.Token); ZapretUpdateStatus.Text = Describe(zapretUpdate); }
-            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { zapretUpdate = null; errors++; ZapretUpdateStatus.Text = "Не удалось проверить: " + ex.Message; }
+            catch (Exception ex) when (ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { zapretUpdate = null; errors++; ZapretUpdateStatus.Text = UpdateIssue("zapret","Не удалось проверить. "+ex.Message); }
             var coreUpdates = new List<ComponentUpdate>();
             if (singUpdate != null) coreUpdates.Add(singUpdate);
             if (zapretUpdate != null) coreUpdates.Add(zapretUpdate);
@@ -65,7 +87,7 @@ public partial class Workspace
             foreach(var id in new[]{"Xray","mihomo"})
             {
                 try { var update=await checker.CheckProxyCore(id,updateCancel.Token);coreUpdates.Add(update);otherStatus[id]=Describe(update); }
-                catch(Exception ex) when(ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { errors++;otherStatus[id]="Не удалось проверить. "+ex.Message; }
+                catch(Exception ex) when(ex is not ReleaseLimit && !updateCancel.IsCancellationRequested) { errors++;otherStatus[id]=UpdateIssue(id,"Не удалось проверить. "+ex.Message); }
             }
             XrayUpdateStatus.Text=otherStatus["Xray"];
             MihomoUpdateStatus.Text=otherStatus["mihomo"];
@@ -85,8 +107,7 @@ public partial class Workspace
                 catch(Exception ex) when(ex is not ReleaseLimit && !updateCancel.IsCancellationRequested)
                 {
                     errors++;
-                    StatusFor(update.Id).Text="Не удалось обновить. "+ProgramJournal.Clean(ex.Message);
-                    Write("Автообновление "+update.Id+" отложено: "+ex.Message);
+                    StatusFor(update.Id).Text=UpdateIssue(update.Id,ex.Message);
                 }
             }
             var pending=PendingUpdates.Cores(store);
@@ -100,7 +121,7 @@ public partial class Workspace
             var available = coreUpdates.Where(u => u.Available).Select(u => u.Name).ToArray();
             UpdateBanner.Visibility = available.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateNotice.Text = pending.Count>0 ? "Обновления компонентов готовы. Перезапусти Tunnelito." : "Доступны обновления компонентов.";
-            UpdatesStatus.Text = errors>0 ? $"Проверка завершена с ошибками ({errors}). Подробнее в строках компонентов." :
+            UpdatesStatus.Text = errors>0 ? $"Ошибок при проверке и установке — {errors}." :
                 pending.Count>0 ? "Перезапусти Tunnelito, чтобы применить обновления компонентов." :
                 $"Последняя проверка · {DateTime.Now:dd.MM в HH:mm}";
         }
@@ -186,11 +207,24 @@ public partial class Workspace
     {
         var scratch=new Store(Path.Combine(store.Folder,"components","validation-"+Guid.NewGuid().ToString("N")));
         scratch.Settings.Engines[id]=executable;
-        var validator=new EngineSession(scratch,Write);
         foreach(var profile in store.Profiles.Where(p=>p.Core==id))
         {
             cancellation.ThrowIfCancellationRequested();
-            await validator.Check(new Profile{Core=profile.Core,Config=RuntimePolicy.Config(profile,store.Settings,ConnectionMode.VpnOnly)});
+            bool legacyVless=false;
+            var validator=new EngineSession(scratch,line=>{
+                if(line.Contains("settings.vnext",StringComparison.OrdinalIgnoreCase) && line.Contains("removed",StringComparison.OrdinalIgnoreCase))
+                    legacyVless=true;
+                Write(line);
+            });
+            try
+            {
+                await validator.Check(new Profile{Core=profile.Core,Config=RuntimePolicy.Config(profile,store.Settings,ConnectionMode.VpnOnly)});
+            }
+            catch(Exception ex) when(!cancellation.IsCancellationRequested)
+            {
+                var cause=legacyVless ? "Новая версия Xray не принимает старый формат VLESS (settings.vnext)." : ex.Message;
+                throw new InvalidOperationException($"Профиль «{profile.Name}». {cause} Обновление не установлено. Проверь профиль в разделе «Подписки и профили».",ex);
+            }
         }
     }
     async Task ValidateNewZapret(string executable,CancellationToken cancellation)

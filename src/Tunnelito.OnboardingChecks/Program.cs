@@ -31,7 +31,7 @@ static class Program
         settings.LastConnectedProfileId = store.Profiles.FirstOrDefault()?.Id ?? "";
         store.Save();
 
-        Application app = args.Contains("--paste") ? new Application() : new App();
+        Application app = (args.Contains("--paste") || args.Contains("--journal")) ? new Application() : new App();
         app.ShutdownMode = ShutdownMode.OnMainWindowClose;
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml") });
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -44,7 +44,8 @@ static class Program
         {
             try
             {
-                if (args.Contains("--paste")) await CheckPaste(window,output);
+                if(args.Contains("--journal")) await CheckJournal(window,output);
+                else if (args.Contains("--paste")) await CheckPaste(window,output);
                 else if (scenario is "notify-only" or "failover") await CheckFailover(window, output, scenario == "notify-only");
                 else await CheckWindow(window, output, scenario, configured);
                 Console.WriteLine("PASS " + scenario);
@@ -543,6 +544,38 @@ static class Program
         }
     }
 
+    static async Task CheckJournal(MainWindow window,string output)
+    {
+        window.Width=1000; window.Height=680;
+        await Task.Delay(350);
+        var workspace=(Workspace)((ContentControl)window.FindName("BackendHost")).Content;
+        const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+        typeof(MainWindow).GetMethod("OpenSettingsDetail",flags)!.Invoke(window,[6,"Обновления",new Button(),new RoutedEventArgs()]);
+        var status=(TextBlock)workspace.FindName("XrayUpdateStatus");
+        status.Text=(string)typeof(Workspace).GetMethod("UpdateIssue",flags)!.Invoke(workspace,["Xray","Профиль «NL Netherlands». Ядро отклонило конфигурацию. Проверь профиль в разделе «Подписки и профили»."])!;
+        ((TextBlock)workspace.FindName("UpdatesStatus")).Text="Ошибок при проверке и установке — 1.";
+        await Task.Delay(400);
+        var button=(Button)((DockPanel)status.Parent).Children[0];
+        if(!button.IsVisible)throw new Exception("Missing journal action");
+        CaptureHealth(window,output,"updates-error");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(350);
+        var journal=(TextBox)window.FindName("Journal");
+        if(!journal.IsVisible || !journal.Text.Contains("NL Netherlands") || ((TextBox)window.FindName("JournalQuery")).Text!="Xray")
+            throw new Exception("Missing filtered error");
+        CaptureHealth(window,output,"journal");
+        var archive=(CheckBox)window.FindName("JournalHistory");
+        archive.IsChecked=true;
+        archive.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for(int i=0;i<100 && !archive.IsEnabled;i++)await Task.Delay(30);
+        if(!journal.Text.Contains("NL Netherlands"))throw new Exception("Missing archived error");
+        var errors=(CheckBox)window.FindName("ErrorsOnly");
+        errors.IsChecked=true;
+        errors.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!journal.Text.Contains("NL Netherlands"))throw new Exception("Missing error after filtering");
+        ((TextBox)window.FindName("JournalQuery")).Text="no-such-component";
+        if(journal.Text.Length!=0)throw new Exception("Search retained previous rows");
+    }
     static void CaptureHealth(MainWindow window, string output, string name){
             window.UpdateLayout();
             var bmp = new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);

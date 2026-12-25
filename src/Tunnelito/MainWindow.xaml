@@ -10,6 +10,7 @@
     <local:AnimatedBrandTitle x:Name="BrandTitle" VerticalAlignment="Center"/>
 
     <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+     <Button Content="Журнал" Style="{StaticResource Plain}" Click="ToggleJournal" Padding="12,7" Margin="0,3,6,3" WindowChrome.IsHitTestVisibleInChrome="True"/>
      <Button x:Name="OrbitSettingsButton" Style="{StaticResource Plain}" Click="OrbitSettingsClick" AutomationProperties.Name="Настройки" Padding="10,7" Margin="0,3,8,3" WindowChrome.IsHitTestVisibleInChrome="True"><StackPanel Orientation="Horizontal"><Grid Width="18" Height="18"><Path Data="M7,1 L11,1 L11,3 L13,4 L15,3 L17,7 L15,8 L15,10 L17,11 L15,15 L13,14 L11,15 L11,17 L7,17 L7,15 L5,14 L3,15 L1,11 L3,10 L3,8 L1,7 L3,3 L5,4 L7,3 Z" Stroke="#BBBBBB" StrokeThickness="1.1"/><Ellipse Width="6" Height="6" Stroke="#BBBBBB" StrokeThickness="1.1"/></Grid><TextBlock Text="Настройки" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel></Button><Button AutomationProperties.Name="Свернуть" ToolTip="Свернуть" Style="{StaticResource CaptionButton}" Click="Minimize"><Grid Width="14" Height="14"><Line X1="2" Y1="7" X2="12" Y2="7" Stroke="#ECEEF2" StrokeThickness="1.3"/></Grid></Button>
      <Button AutomationProperties.Name="Развернуть" ToolTip="Развернуть / восстановить" Style="{StaticResource CaptionButton}" Click="Maximize"><Grid Width="14" Height="14"><Rectangle Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="#ECEEF2" StrokeThickness="1.3"/></Grid></Button>
      <Button AutomationProperties.Name="Закрыть Tunnelito" ToolTip="Закрыть" Style="{StaticResource CaptionButton}" Click="ClosePreview"><Grid Width="14" Height="14"><Path Data="M2,2 L12,12 M12,2 L2,12" Stroke="#ECEEF2" StrokeThickness="1.3"/></Grid></Button>
@@ -172,7 +173,7 @@
       </StackPanel>
       </Grid></ScrollViewer>
      </Grid>
-   <Border x:Name="JournalPanel" Visibility="Collapsed" Style="{StaticResource Panel}" Margin="24" VerticalAlignment="Bottom" Height="360" MaxHeight="480" Background="#171717"><DockPanel><StackPanel Orientation="Horizontal" DockPanel.Dock="Top" HorizontalAlignment="Right"><Button Content="Закрыть журнал" Click="ToggleJournal" Margin="0,0,0,10"/></StackPanel><ScrollViewer Height="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TextBox x:Name="Journal" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Foreground="#9098A6" VerticalAlignment="Top" MinHeight="0" MaxHeight="270"/></ScrollViewer></DockPanel></Border>
+
       <Border x:Name="OrbitConnectionPage" Visibility="Collapsed" Background="#0C0C0C" Padding="36,28"><DockPanel><StackPanel DockPanel.Dock="Top"><Button x:Name="ConnectionBack" Content="Вернуться к планете" Click="BackToPanel" HorizontalAlignment="Left"/><TextBlock Text="Подключение" FontSize="28" FontWeight="SemiBold" Margin="0,18,0,22"/></StackPanel><ScrollViewer><StackPanel x:Name="OrbitConnectionBody">
        <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
         <StackPanel>
@@ -298,5 +299,21 @@
    </StackPanel>
   </Grid>
 
+  <Border x:Name="JournalPanel" Visibility="Collapsed" Panel.ZIndex="90" Background="#151515" BorderBrush="#404040" BorderThickness="1" CornerRadius="8" Padding="20" Margin="18,58,18,18" MaxWidth="900" MaxHeight="540" PreviewKeyDown="JournalKey">
+   <DockPanel>
+    <DockPanel DockPanel.Dock="Top">
+     <Button Content="Закрыть" Click="ToggleJournal" DockPanel.Dock="Right"/>
+     <CheckBox x:Name="JournalHistory" Content="Последние записи с диска" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,20,0" Click="HistoryClick"/>
+     <TextBlock Text="Журнал" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold"/>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="Поиск по названию компонента, коду или тексту ошибки" Foreground="#BBBBBB" Margin="0,14,0,6"/>
+    <DockPanel DockPanel.Dock="Top">
+     <CheckBox DockPanel.Dock="Right" Content="Только ошибки" VerticalAlignment="Center" Margin="14,0,0,0" x:Name="ErrorsOnly" Click="FilterJournal"/>
+     <TextBox x:Name="JournalQuery" TextChanged="FilterJournal" AutomationProperties.Name="Поиск по журналу"/>
+    </DockPanel>
+    <TextBlock x:Name="JournalCount" DockPanel.Dock="Top" Margin="0,12,0,8" Foreground="#BBBBBB"/>
+    <TextBox x:Name="Journal" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="13" Foreground="#DDDDDD" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Height="Auto"/>
+   </DockPanel>
+  </Border>
  </Grid>
 </Window>

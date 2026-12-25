@@ -31,7 +31,8 @@ static class Program
         settings.LastConnectedProfileId = store.Profiles.FirstOrDefault()?.Id ?? "";
         store.Save();
 
-        var app = new App { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        Application app = args.Contains("--paste") ? new Application() : new App();
+        app.ShutdownMode = ShutdownMode.OnMainWindowClose;
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Tunnelito;component/Theme.xaml") });
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var window = new MainWindow();
@@ -43,7 +44,8 @@ static class Program
         {
             try
             {
-                if (scenario is "notify-only" or "failover") await CheckFailover(window, output, scenario == "notify-only");
+                if (args.Contains("--paste")) await CheckPaste(window,output);
+                else if (scenario is "notify-only" or "failover") await CheckFailover(window, output, scenario == "notify-only");
                 else await CheckWindow(window, output, scenario, configured);
                 Console.WriteLine("PASS " + scenario);
                 app.Shutdown(0);
@@ -56,6 +58,58 @@ static class Program
             }
         };
         return app.Run(window);
+    }
+
+    static async Task CheckPaste(MainWindow window,string output)
+    {
+        if(Environment.UserName!="LabUser" || Environment.GetEnvironmentVariable("TUNNELITO_LAB")!="VirtualBox")
+            throw new InvalidOperationException("Run in VirtualBox only");
+        await Task.Delay(900);
+        var paste=(Button)window.FindName("WelcomePaste");
+        if(!paste.IsVisible || !paste.IsEnabled)throw new Exception("Unavailable welcome button");
+        var path=Path.Combine(output,"paste.txt");
+        string link="vless://11111111-1111-4111-8111-111111111111@192.0.2.1:443?security=none&type=tcp#Demo";
+        var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+        bool preview=false;
+        timer.Tick+=(_,_)=>{
+            foreach(var dialog in Application.Current.Windows.OfType<Window>().Where(w=>w.Owner==window && w.IsVisible).ToArray())
+            {
+                File.AppendAllText(path,dialog.GetType().Name+"\n");
+                if(dialog is ImportWindow && !preview)
+                {
+                    preview=true;
+                    var add=((DockPanel)dialog.Content).Children.OfType<StackPanel>()
+                        .SelectMany(p=>p.Children.OfType<Button>()).Single(b=>b.IsDefault);
+                    add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                else dialog.Close();
+            }
+        };
+        timer.Start();
+        try
+        {
+            var hint=(TextBlock)window.FindName("WelcomeHint");
+            Clipboard.Clear();
+            paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(150);
+            if(!hint.IsVisible || !hint.Text.Contains("пуст") || !paste.IsEnabled)throw new Exception("No empty clipboard hint");
+            Clipboard.SetText("https://");
+            paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(200);
+            if(!hint.Text.Contains("Не удалось") || !paste.IsEnabled)throw new Exception("No retry");
+            var data=new DataObject();
+            data.SetText(link);
+            data.SetImage(BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,new byte[16],8));
+            Clipboard.SetDataObject(data);
+            paste.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(650);
+            if(!preview)throw new Exception("No profile preview");
+            if(paste.IsVisible || !((FrameworkElement)window.FindName("OrbitConnectionControls")).IsVisible ||
+                !new Store(Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")!).Profiles.Any(p=>p.Name=="Demo"))
+                throw new Exception("Imported server not saved or welcome still visible");
+            File.AppendAllText(path,"PASS empty, invalid URL, text plus image, preview, saved profile, server controls");
+        }
+        finally{timer.Stop();Clipboard.Clear();}
     }
 
     static async Task CheckFailover(MainWindow window, string output, bool notifyOnly)

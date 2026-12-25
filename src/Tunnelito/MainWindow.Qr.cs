@@ -35,7 +35,7 @@ public partial class MainWindow
         finally{WindowState=before;rulesDialogOpen=false;Activate();RegisterActivity();}
     }
     async Task AcceptQrImage(BitmapSource image){try{var prepared=QrImages.PrepareForDecode(image);var text=await Task.Run(()=>QrImages.Decode(prepared));await AcceptQrText(text);}catch(Exception ex){Toast(ProgramJournal.Clean(ex.Message));}}
-    async Task AcceptQrText(string text)
+    async Task AcceptQrText(string text,bool reportError=false)
     {
         WakeQuietMode();
         try
@@ -56,7 +56,7 @@ public partial class MainWindow
             else backend.ModernImportText(text);
             RefreshFromBackend();RefreshProfiles();
         }
-        catch(Exception ex){Toast(ProgramJournal.Clean(ex.Message));}
+        catch(Exception ex)when(!reportError){Toast(ProgramJournal.Clean(ex.Message));}
         finally{rulesDialogOpen=false;RegisterActivity();}
     }
     async void HandleOverlayDrop(OverlayDrop data)

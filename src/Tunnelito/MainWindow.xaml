@@ -68,7 +68,7 @@
       </Button>
       <Button x:Name="OrbitVpnTab" Content="VPN" Tag="vpn" Click="OrbitComponentClick" Width="76" Padding="10,8" Margin="0,0,7,0"/><Button x:Name="OrbitZapretTab" Content="zapret" Tag="zapret" Click="OrbitComponentClick" Width="92" Padding="10,8"/></StackPanel><Button x:Name="OrbitPresetChoice" Content="По правилам" Style="{StaticResource Plain}" Click="OrbitPresetClick" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16,24,24,0" ToolTip="Быстрый маршрут: по правилам, всё напрямую или всё через VPN"/><StackPanel x:Name="OrbitWelcome" Visibility="Collapsed" Width="390" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,36" SizeChanged="OrbitConnectionLayout">
   <TextBlock Text="Добавь подключение" FontSize="26" FontWeight="SemiBold"/>
-  <TextBlock Text="Скопируй ссылку у своего VPN-провайдера или открой файл с настройками." Foreground="#C0C3C6" TextWrapping="Wrap" FontSize="14" Margin="0,6,0,18"/>
+  <TextBlock x:Name="WelcomeHint" Text="Скопируй ссылку у своего VPN-провайдера или открой файл с настройками." Foreground="#C0C3C6" TextWrapping="Wrap" FontSize="14" Margin="0,6,0,18" AutomationProperties.LiveSetting="Polite"/>
   <Button x:Name="WelcomePaste" Click="OrbitPasteSubscription" Height="46" Background="#83D6AA" Foreground="#09120D" FontWeight="SemiBold" Content="Вставить ссылку из буфера" ToolTip="Ctrl+V">
    <Button.Template>
     <ControlTemplate TargetType="Button">

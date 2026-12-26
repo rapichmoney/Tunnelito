@@ -63,6 +63,7 @@ public class Preferences
     public string RoutingPreset {get;set;}="rules";
     public string FallbackRoute {get;set;}="source";
     public string LastConnectedProfileId { get; set; } = "";
+    public bool AutoRefreshSubscriptions { get; set; } = true;
     public List<SubscriptionSource> Subscriptions { get; set; } = new();
     public List<string> SubscriptionGroups { get; set; } = new();
     public bool WindowsStartup { get; set; }

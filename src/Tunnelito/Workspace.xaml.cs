@@ -65,6 +65,7 @@ public partial class Workspace : UserControl
         ApplyTheme(); Safe(() => { session.Recover(); if (store.Settings.SyncOnStart) SyncApproved(); return Task.CompletedTask; }); UpdateStatus();
         InitializeAppUpdates();
         InitializeUpdates();
+        InitializeSubscriptionRefresh();
         RefreshSetup();
         InitializeExperimental();
         InitializeSupport();
@@ -80,6 +81,7 @@ public partial class Workspace : UserControl
         e.Cancel = true;
         if (closing) return;
         if (!updateClosing && HasChanges() && MessageBox.Show(Window.GetWindow(this), "Есть несохранённые изменения профиля. Закрыть без сохранения?", "Tunnelito", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        subscriptionRefreshTimer.Stop();
         closing = true; IsEnabled = false; startupCancel.Cancel(); diagnostics.Cancel(); automationCancel.Cancel(); updateTimer.Stop(); updateCancel.Cancel(); supportTimer.Stop(); supportCancel.Cancel(); connectionTimer.Stop(); connectionCancel.Cancel();
         try
         {

@@ -700,6 +700,7 @@
        <DockPanel Margin="0,0,0,16">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
          <Button Content="Группы" Click="EditSubscriptionGroups" Margin="0,0,8,0"/>
+         <CheckBox x:Name="AutoRefreshSubscriptionToggle" Content="Обновлять подписки раз в сутки" Click="ToggleSubscriptionRefresh" VerticalAlignment="Center" Margin="0,0,12,0"/>
          <Button Content="Обновить подписку" Click="OpenSubscriptions"/>
         </StackPanel>
         <Button Content="Добавить" Click="OpenProfileAddMenu" Style="{StaticResource Primary}" HorizontalAlignment="Left"/>

@@ -191,7 +191,7 @@ public static class Subscriptions
         return new(new Profile { Name = name.Length > 0 ? name : "VLESS / " + uri.IdnHost, Core = "Xray", Protocol = "VLESS", Host = uri.IdnHost, Port = port, SystemProxy = true, ProxyUri = "http://127.0.0.1:2080", Config = config.ToJsonString(JsonTools.Options) }, "Xray: параметры транспорта сохранены в JSON. Для этого профиля нужно ядро Xray; TUN sing-box к нему не применяется.");
     }
 
-    public static (int Added, int Updated) Apply(Store store, SubscriptionSource source, IEnumerable<Profile> chosen)
+    public static (int Added, int Updated) Apply(Store store, SubscriptionSource source, IEnumerable<Profile> chosen, bool existingOnly = false)
     {
         var entries = chosen.ToArray(); int added = 0, updated = 0;
         foreach (var p in entries)
@@ -206,6 +206,7 @@ public static class Subscriptions
             Strip(identity);
             var key = "subscription:" + source.Id + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Core + "|" + p.Protocol + "|" + p.Name + "|" + p.Host + "|" + p.Port + "|" + identity?.ToJsonString())));
             var old = store.Profiles.FirstOrDefault(x => x.SourceKey == key);
+            if (existingOnly && old == null) continue;
             p.SubscriptionId = source.Id; p.SourceKey = key; p.SubscriptionGroup = source.Group;
             if (old != null)
             {

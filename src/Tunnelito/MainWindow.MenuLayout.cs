@@ -57,6 +57,8 @@ public partial class MainWindow
         Item("Вставить из буфера","M7,4 H4 V18 H16 V4 H13 M7,2 H13 V6 H7 Z M7,10 H13 M7,14 H11",PasteFromClipboard,"Ctrl+V");
         Item("Импорт из файла","M4,2 H12 L17,7 V18 H4 Z M12,2 V7 H17 M7,11 H13 M7,14 H12",backend.SidebarImportFile);
         Item("Добавить подписку","M8,6 L10,4 A4,4 0 0 1 16,10 L14,12 M6,8 L4,10 A4,4 0 0 0 10,16 L12,14 M7,13 L13,7",backend.SidebarSubscription);
+        Item(backend.AutoRefreshSubscriptions ? "Выключить автообновление подписок" : "Включить автообновление подписок",
+            "M16,8 A6,6 0 1 0 16,13 M16,3 V8 H11",backend.ToggleSubscriptionRefresh);
         Item("Создать профиль","M10,3 V17 M3,10 H17",backend.SidebarCreateProfile);
         ServerActionList.Children.Add(new Border{Height=1,Background=new SolidColorBrush(Color.FromRgb(51,51,51)),Margin=new Thickness(10,5,10,5)});
         var cancel=snapshotCancel;

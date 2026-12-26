@@ -243,7 +243,29 @@ public partial class MainWindow : Window
         if(!initialized||loadingUi)return;try{backend.ModernScope(ScopeChoice.SelectedIndex==0);}catch(Exception ex){loadingUi=true;ScopeChoice.SelectedIndex=backend.ModernStore.Settings.ZapretDiscordOnly?0:1;loadingUi=false;Toast(ex.Message);}
     }
     void ToggleVpn(object sender,RoutedEventArgs e){if(!backend.ModernBusy)backend.ModernToggleVpn();}
-    void ToggleZapret(object sender,RoutedEventArgs e){if(!backend.ModernBusy)backend.ModernToggleZapret();}
+    void ToggleZapret(object sender,RoutedEventArgs e){if(!backend.ModernBusy&&!RestartForAdmin())backend.ModernToggleZapret();}
+
+    bool RestartForAdmin()
+    {
+        if (EngineSession.IsAdmin()) return false;
+        if (backend.ModernBusy) return true;
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+            if (Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") is { Length: >0 } folder)
+            {
+                start.ArgumentList.Add("--test-data-dir");
+                start.ArgumentList.Add(folder);
+            }
+            start.ArgumentList.Add("--wait-for-instance");
+            start.ArgumentList.Add(Environment.ProcessId.ToString());
+            using var elevated = System.Diagnostics.Process.Start(start);
+            if (elevated != null) Close();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { Toast("Запрос прав администратора отменён."); }
+        catch (System.ComponentModel.Win32Exception ex) { Toast(ProgramJournal.Clean(ex.Message)); }
+        return true;
+    }
     void CheckTcp(object sender,RoutedEventArgs e)=>backend.ModernTcpCheck();
     void CheckHttps(object sender,RoutedEventArgs e)=>backend.ModernHttpsCheck();
     void RefreshGroups()

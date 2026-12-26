@@ -35,14 +35,30 @@ public partial class App : Application
             catch{Shutdown(1);}return;
         }
         if(e.Args.FirstOrDefault()=="--overlay-host"){overlayHost=true;ShutdownMode=ShutdownMode.OnExplicitShutdown;_=OverlayBridge.Host(e.Args);return;}
+        int dataIndex = Array.IndexOf(e.Args, "--test-data-dir");
+        if (dataIndex >= 0 && dataIndex + 1 < e.Args.Length)
+        {
+            Environment.SetEnvironmentVariable("TUNNELITO_DATA_DIR", System.IO.Path.GetFullPath(e.Args[dataIndex + 1]));
+            Environment.SetEnvironmentVariable("TUNNELITO_TEST_SUBSCRIPTION_REFRESH", "1");
+        }
+        int previousIndex = Array.IndexOf(e.Args, "--wait-for-instance");
+        if (previousIndex >= 0 && previousIndex + 1 < e.Args.Length &&
+            int.TryParse(e.Args[previousIndex + 1], out var previousId) && previousId != Environment.ProcessId)
+        {
+            try
+            {
+                using var previous = System.Diagnostics.Process.GetProcessById(previousId);
+                if (!previous.WaitForExit(20000)) { Shutdown(); return; }
+            }
+            catch (ArgumentException) { }
+        }
         if(Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR")==null)UserData.EnsureMigrated();
         WindowsStartupLaunch = e.Args.Contains("--windows-startup", StringComparer.Ordinal);
         int resumeIndex=Array.IndexOf(e.Args,"--resume-update");
         if(resumeIndex>=0&&resumeIndex+1<e.Args.Length)UpdateResumeToken=e.Args[resumeIndex+1];
         var isolatedFolder = Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR");
         var suffix = string.IsNullOrWhiteSpace(isolatedFolder) ? "" : "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(isolatedFolder).ToUpperInvariant())))[..16];
-        if(!WindowsStartupLaunch&&SingleInstance.Activate(suffix)){Shutdown();return;}
-        if (string.IsNullOrWhiteSpace(isolatedFolder) && !EngineSession.IsAdmin())
+        if ((string.IsNullOrWhiteSpace(isolatedFolder) || e.Args.Contains("--request-admin")) && !EngineSession.IsAdmin())
         {
             try
             {
@@ -54,6 +70,7 @@ public partial class App : Application
             catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show("Не удалось запросить права администратора: " + ex.Message, "Tunnelito"); }
             Shutdown(); return;
         }
+        if(!WindowsStartupLaunch&&SingleInstance.Activate(suffix)){Shutdown();return;}
         instance = new Mutex(true, @"Local\Tunnelito.Desktop" + suffix, out var created);
         if (!created) { if (!WindowsStartupLaunch)SingleInstance.Activate(suffix,3000); Shutdown(); return; }
         ProgramJournal.Write("Приложение запущено.", "lifecycle");

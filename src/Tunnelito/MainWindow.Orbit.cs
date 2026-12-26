@@ -214,6 +214,7 @@ public partial class MainWindow
     }
     async void OrbitVpnModeClick(object sender,RoutedEventArgs e)
     {
+        if (Equals(((Button)sender).Tag, "tun") && RestartForAdmin()) return;
         if(orbitRequestBusy||backend.ModernBusy)return;orbitRequestBusy=true;RefreshOrbit();
         try{await backend.ModernSetVpnMode(((Button)sender).Tag.ToString()!);}
         catch(Exception ex)

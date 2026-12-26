@@ -150,6 +150,7 @@ public partial class MainWindow
             {
                 connectionSeen=true;
                 AddDetail("Подключение","Режим VPN и стратегия zapret",0);
+                AddPage("Прокси для Telegram","TG WS Proxy для Telegram Desktop",CreateTelegramProxySettings());
                 AddDetail("DNS и профиль","Параметры выбранного сервера",1);
                 if (BuildEdition.Developer) AddDetail("Диагностика","Маршруты и параметры обхода",4);
             }

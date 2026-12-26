@@ -191,9 +191,12 @@ public static class Subscriptions
         return new(new Profile { Name = name.Length > 0 ? name : "VLESS / " + uri.IdnHost, Core = "Xray", Protocol = "VLESS", Host = uri.IdnHost, Port = port, SystemProxy = true, ProxyUri = "http://127.0.0.1:2080", Config = config.ToJsonString(JsonTools.Options) }, "Xray: параметры транспорта сохранены в JSON. Для этого профиля нужно ядро Xray; TUN sing-box к нему не применяется.");
     }
 
-    public static (int Added, int Updated) Apply(Store store, SubscriptionSource source, IEnumerable<Profile> chosen, bool existingOnly = false)
+    public static (int Added, int Updated) Apply(Store store, SubscriptionSource source, IEnumerable<Profile> chosen)
     {
-        var entries = chosen.ToArray(); int added = 0, updated = 0;
+        var entries = chosen.ToArray();
+        if (entries.Length == 0) throw new FormatException("Список серверов пуст. Сохранённая подписка осталась прежней.");
+        var replacement = new Dictionary<string, Profile>(StringComparer.Ordinal);
+        int added = 0, updated = 0;
         foreach (var p in entries)
         {
             var identity = JsonTools.Object(p.Config)["outbounds"]?.DeepClone();
@@ -205,16 +208,20 @@ public static class Subscriptions
             }
             Strip(identity);
             var key = "subscription:" + source.Id + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Core + "|" + p.Protocol + "|" + p.Name + "|" + p.Host + "|" + p.Port + "|" + identity?.ToJsonString())));
+            if (replacement.ContainsKey(key)) continue;
             var old = store.Profiles.FirstOrDefault(x => x.SourceKey == key);
-            if (existingOnly && old == null) continue;
             p.SubscriptionId = source.Id; p.SourceKey = key; p.SubscriptionGroup = source.Group;
             if (old != null)
             {
                 p.Id = old.Id; p.SubscriptionGroup = old.SubscriptionGroup; p.Tun = old.Tun; p.SystemProxy = old.SystemProxy; p.LocalPort = old.LocalPort; p.Dns = old.Dns; p.AutoCandidate = old.AutoCandidate; p.QuickRoutes = old.QuickRoutes.ToList();
-                store.Profiles[store.Profiles.IndexOf(old)] = p; updated++;
+                updated++;
             }
-            else { store.Profiles.Add(p); added++; }
+            else added++;
+            replacement.Add(key, p);
         }
+        // EngineSession owns its active profile until disconnect, independent of the saved list.
+        store.Profiles.RemoveAll(p => p.SubscriptionId == source.Id);
+        store.Profiles.AddRange(replacement.Values);
         source.UpdatedAt = DateTimeOffset.UtcNow;
         var index = store.Settings.Subscriptions.FindIndex(s => s.Id == source.Id);
         if (index < 0) store.Settings.Subscriptions.Add(source); else store.Settings.Subscriptions[index] = source;

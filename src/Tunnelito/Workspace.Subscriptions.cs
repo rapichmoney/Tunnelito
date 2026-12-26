@@ -28,7 +28,7 @@ public partial class Workspace
             if (HasChanges()) throw new InvalidOperationException("Сохрани изменения профиля перед импортом подписки.");
             var result = Subscriptions.Apply(store, source, preview.Chosen);
             loading = true; RefreshProfiles();
-            ProfileList.SelectedItem = selected == null ? null : store.Profiles.FirstOrDefault(p => p.Id == selected.Id);
+            ProfileList.SelectedItem = store.Profiles.FirstOrDefault(p => p.Id == selected?.Id) ?? store.Profiles.FirstOrDefault(p => p.SubscriptionId == source.Id);
             loading = false;
             if (ProfileList.SelectedItem is Profile current) { selected = current; DisplayProfile(); }
             ActionMessage.Text = $"Подписка обновлена. Добавлено: {result.Added}; обновлено: {result.Updated}; пропущено: {download.Batch.Warnings.Count}. Работающее подключение не менялось.";

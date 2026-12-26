@@ -768,8 +768,16 @@ var rotatedLink = fixtureLink.Replace(id,"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
 var subscriptionRefreshResult = Subscriptions.Apply(subscriptionStore,subscriptionSource,Subscriptions.Parse(rotatedLink).Profiles);
 var backgroundCandidates = Subscriptions.Parse(rotatedLink+"\n"+rotatedLink.Replace("example.org","another.example")).Profiles;
 Check(backgroundCandidates.Count==2,"Background refresh fixture supplies an existing and a new server");
-var backgroundRefresh = Subscriptions.Apply(subscriptionStore,subscriptionSource,backgroundCandidates,existingOnly:true);
-Check(backgroundRefresh == (0,1) && subscriptionStore.Profiles.Single().Id==stableProfileId,"Background refresh keeps the chosen servers and does not import unselected servers");
+var backgroundRefresh = Subscriptions.Apply(subscriptionStore,subscriptionSource,backgroundCandidates);
+Check(backgroundRefresh == (1,1) && subscriptionStore.Profiles.Count==2,"Background refresh adds new servers");
+var detachedProfile = subscriptionStore.Profiles.Single(p=>p.Id!=stableProfileId);
+var unrelatedProfile = new Profile { Name="Unrelated fixture" };
+subscriptionStore.Profiles.Add(unrelatedProfile);
+Subscriptions.Apply(subscriptionStore,subscriptionSource,Subscriptions.Parse(rotatedLink).Profiles);
+Check(!subscriptionStore.Profiles.Contains(detachedProfile) && detachedProfile.Config.Length>0 && subscriptionStore.Profiles.Contains(unrelatedProfile),
+    "Replacement removes stale profiles from storage while preserving detached objects and unrelated profiles");
+subscriptionStore.Profiles.Remove(unrelatedProfile);
+subscriptionStore.Save();
 var reloadedSubscription = new Store(subscriptionStore.Folder);
 Check(subscriptionRefreshResult.Updated==1 && subscriptionRefreshResult.Added==0 && reloadedSubscription.Profiles.Single().Id==stableProfileId && reloadedSubscription.Profiles[0].Tun && reloadedSubscription.Profiles[0].QuickRoutes.Count==1 && reloadedSubscription.Profiles[0].SubscriptionGroup=="Moved", "Subscription refresh retains identity, group, TUN and quick rules after credential rotation");
 Check(reloadedSubscription.Settings.Subscriptions.Single().UpdatedAt.HasValue,"Subscription source and update time persist locally");

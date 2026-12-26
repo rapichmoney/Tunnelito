@@ -47,14 +47,15 @@ public partial class Workspace
                     if (!AutoRefreshSubscriptions || ModernBusy || HasChanges()) break;
                     if (!store.Settings.Subscriptions.Contains(source)) continue;
                     var selectedId = selected?.Id;
-                    var result = Subscriptions.Apply(store, source, download.Batch.Profiles, existingOnly: true);
-                    if (result.Updated > 0)
+                    var result = Subscriptions.Apply(store, source, download.Batch.Profiles);
+                    if (result.Added + result.Updated > 0)
                     {
                         loading = true;
                         try
                         {
                             RefreshProfiles();
-                            ProfileList.SelectedItem = store.Profiles.FirstOrDefault(p => p.Id == selectedId);
+                            ProfileList.SelectedItem = store.Profiles.FirstOrDefault(p => p.Id == selectedId)
+                                ?? store.Profiles.FirstOrDefault(p => p.SubscriptionId == source.Id);
                         }
                         finally { loading = false; }
                         if (ProfileList.SelectedItem is Profile current)
@@ -63,7 +64,7 @@ public partial class Workspace
                             DisplayProfile();
                         }
                     }
-                    Write($"Подписка «{source.Group}» обновлена автоматически. Обновлено серверов: {result.Updated}.");
+                    Write($"Подписка «{source.Group}» обновлена автоматически. Серверов в новом списке: {result.Added + result.Updated}.");
                 }
                 catch (OperationCanceledException) when (connectionCancel.IsCancellationRequested) { break; }
                 catch (Exception ex)

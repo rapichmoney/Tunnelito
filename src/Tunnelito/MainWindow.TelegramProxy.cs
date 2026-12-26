@@ -3,13 +3,14 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
+using System.Net.Http;
 
 namespace Tunnelito;
 
 public partial class MainWindow
 {
-    const string TelegramProxyRelease = "https://github.com/Flowseal/tg-ws-proxy/releases/tag/v1.12.0";
+    const int TelegramProxySize = 21843941;
+    const string TelegramProxyDownload = "https://github.com/Flowseal/tg-ws-proxy/releases/download/v1.12.0/TgWsProxy_windows.exe";
     const string TelegramProxyHash = "859575CED24C65FADFA189BEF8C75611F3F0A149633E553320434625FA84D67A";
 
     StackPanel CreateTelegramProxySettings()
@@ -19,62 +20,59 @@ public partial class MainWindow
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,12,0,0) };
         panel.Children.Add(new TextBlock
         {
-            Text = "Скачай TgWsProxy_windows.exe с GitHub Flowseal и добавь файл. После запуска открой меню значка TG WS Proxy рядом с часами и выбери «Открыть в Telegram».",
+            Text = "При первом запуске Tunnelito скачает TG WS Proxy с GitHub Flowseal. Чтобы подключить Telegram Desktop, выбери «Открыть в Telegram» в меню значка TG WS Proxy рядом с часами.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,14)
         });
-        var link = new Button { Content = "Скачать у Flowseal", HorizontalAlignment = HorizontalAlignment.Left };
-        var select = new Button { Content = "Добавить скачанный файл", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,8,0,0) };
-        var launch = new Button { Content = "Запустить прокси", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,8,0,0), IsEnabled = File.Exists(executable) };
-        link.Click += (_, _) =>
-        {
-            try { Process.Start(new ProcessStartInfo(TelegramProxyRelease) { UseShellExecute = true })?.Dispose(); }
-            catch (Exception ex) { status.Text = ProgramJournal.Clean(ex.Message); }
-        };
-        select.Click += async (_, _) =>
-        {
-            var dialog = new OpenFileDialog { Filter = "TG WS Proxy (*.exe)|*.exe", CheckFileExists = true };
-            if (dialog.ShowDialog(this) != true) return;
-            select.IsEnabled = launch.IsEnabled = false;
-            try
-            {
-                var bytes = await File.ReadAllBytesAsync(dialog.FileName, lifetime.Token);
-                VerifyTelegramProxy(bytes);
-                Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
-                var temporary = executable + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    await File.WriteAllBytesAsync(temporary, bytes, lifetime.Token);
-                    File.Move(temporary, executable, overwrite:true);
-                }
-                finally { File.Delete(temporary); }
-                status.Text = "TG WS Proxy 1.12.0 добавлен. Теперь можно запустить прокси.";
-            }
-            catch (Exception ex) { status.Text = ProgramJournal.Clean(ex.Message); }
-            finally { select.IsEnabled = true; launch.IsEnabled = File.Exists(executable); }
-        };
+        var launch = new Button { Content = "Запустить прокси", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,8,0,0) };
         launch.Click += async (_, _) =>
         {
-            launch.IsEnabled = select.IsEnabled = false;
+            launch.IsEnabled = false;
             try
             {
+                if (!File.Exists(executable))
+                {
+                    status.Text = "Скачиваю TG WS Proxy…";
+                    await DownloadTelegramProxy(executable, lifetime.Token);
+                }
                 VerifyTelegramProxy(await File.ReadAllBytesAsync(executable, lifetime.Token));
                 lifetime.Token.ThrowIfCancellationRequested();
                 Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable)!, UseShellExecute = true })?.Dispose();
                 status.Text = "Для подключения и остановки прокси используй меню TG WS Proxy рядом с часами.";
             }
             catch (Exception ex) { status.Text = ProgramJournal.Clean(ex.Message); }
-            finally { launch.IsEnabled = select.IsEnabled = true; }
+            finally { launch.IsEnabled = true; }
         };
-        panel.Children.Add(link);
-        panel.Children.Add(select);
         panel.Children.Add(launch);
         panel.Children.Add(status);
         return panel;
     }
 
+    static async Task DownloadTelegramProxy(string executable, CancellationToken cancellation)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        using var client = new HttpClient();
+        using var response = await client.GetAsync(TelegramProxyDownload, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+        var bytes = new byte[TelegramProxySize];
+        await stream.ReadExactlyAsync(bytes, timeout.Token);
+        if (await stream.ReadAsync(new byte[1], timeout.Token) != 0)
+            throw new InvalidDataException("Скачанный файл превышает ожидаемый размер.");
+        VerifyTelegramProxy(bytes);
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        var temporary = executable + "." + Guid.NewGuid().ToString("N") + ".download";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, bytes, timeout.Token);
+            File.Move(temporary, executable, overwrite:true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
     static void VerifyTelegramProxy(byte[] bytes)
     {
-        if (bytes.Length != 21843941 || Convert.ToHexString(SHA256.HashData(bytes)) != TelegramProxyHash)
-            throw new InvalidDataException("Выбери TgWsProxy_windows.exe из релиза Flowseal 1.12.0. Контрольная сумма файла отличается.");
+        if (bytes.Length != TelegramProxySize || Convert.ToHexString(SHA256.HashData(bytes)) != TelegramProxyHash)
+            throw new InvalidDataException("Контрольная сумма TG WS Proxy не совпала с официальной сборкой Flowseal.");
     }
 }

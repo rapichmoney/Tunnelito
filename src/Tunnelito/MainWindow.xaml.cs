@@ -395,6 +395,7 @@ public partial class MainWindow : Window
         string name=GroupName.Text.Trim();if(name.Length is <1 or >40||name is "Все группы" or "Без группы"){Toast("Укажи название группы от 1 до 40 символов.");return;}
         if(!backend.ModernStore.Settings.SubscriptionGroups.Contains(name,StringComparer.OrdinalIgnoreCase))backend.ModernStore.Settings.SubscriptionGroups.Add(name);Save();RefreshGroups();GroupChoice.SelectedItem=name;GroupName.Clear();
     }
+    void RefreshSubscriptionClick(object sender,RoutedEventArgs e)=>backend.SidebarSubscription(sender,e);
     void ImportProfiles(object sender,RoutedEventArgs e)=>backend.ModernImport((Button)sender);
     void EditGroups(object sender,RoutedEventArgs e)=>backend.ModernGroups();
     void AddApplication(object sender,RoutedEventArgs e)=>OpenRuleEditor(null,"process_path");

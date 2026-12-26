@@ -249,6 +249,8 @@
         </Style>
        </StackPanel.Resources>
        <StackPanel x:Name="ReleaseHistory">
+        <TextBlock Text="1.1.7" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="Подписки обновляются в фоне раз в сутки. Кнопка ручного обновления доступна во вкладке «Подписки и профили». В настройках появился прокси для Telegram Desktop. Tunnelito скачивает TG WS Proxy и проверяет его перед запуском." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.6" FontWeight="Bold" Foreground="White"/>
         <TextBlock Text="Журнал открывается из строки ошибки и из верхнего меню. Добавили поиск и фильтр ошибок. Исправили проверку VLESS в Xray и вставку ссылок при первом запуске. Расширили импорт ссылок из других VPN-клиентов." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.5" FontWeight="Bold" Foreground="White"/>

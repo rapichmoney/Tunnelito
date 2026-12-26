@@ -14,7 +14,8 @@ public partial class Workspace
     void InitializeSubscriptionRefresh()
     {
         AutoRefreshSubscriptionToggle.IsChecked = AutoRefreshSubscriptions;
-        if (Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") != null) return;
+        if (Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") != null &&
+            Environment.GetEnvironmentVariable("TUNNELITO_TEST_SUBSCRIPTION_REFRESH") != "1") return;
         subscriptionRefreshTimer.Tick += (_, _) => Safe(RefreshDueSubscriptions);
         subscriptionRefreshTimer.Start();
     }

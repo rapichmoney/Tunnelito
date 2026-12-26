@@ -70,7 +70,9 @@ static class Program
                     var serverActions=(Button)window.FindName("ServerActions");
                     serverActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump();
-                    Check(((StackPanel)window.FindName("ServerActionList")).Children.OfType<Button>().Count(b=>b.IsVisible)==6,"Server actions require explicit menu selection");
+                    var actions=((StackPanel)window.FindName("ServerActionList")).Children.OfType<Button>().Where(b=>b.IsVisible).ToArray();
+                    Check(actions.Length==7 && actions.Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).Contains("автообновление подписок",StringComparison.OrdinalIgnoreCase)),
+                        "Server actions menu includes the subscription refresh toggle");
                     serverActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Pump();
                     var navigation=(StackPanel)window.FindName("Navigation");

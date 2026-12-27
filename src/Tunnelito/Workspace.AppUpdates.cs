@@ -106,18 +106,21 @@ public partial class Workspace
         {
             deferredVersion = release.Version;
             var prompt = new AppUpdateConsentWindow(release) { Owner = owner };
-            if (prompt.ShowDialog() == true && appRelease == release && !closing)
-                InstallApprovedApp();
+            if (prompt.ShowDialog() == true && !closing)
+                _ = InstallApprovedApp(release, owner);
         }
         finally { askingUpdate = false; }
     }
 
-    void InstallApprovedApp() => Safe(async () =>
+    async Task InstallApprovedApp(AppRelease release, Window owner)
     {
-        if (updatesBusy || installingUpdate || session.Busy || automationBusy || closing) throw new InvalidOperationException("Дождись завершения текущей операции.");
-        if (appRelease?.Available != true) throw new InvalidOperationException("Сначала проверь обновления Tunnelito.");
-        if (HasChanges()) throw new InvalidOperationException("Сохрани изменения профиля перед обновлением Tunnelito.");
-        var release = appRelease;
+        if (updatesBusy || installingUpdate || session.Busy || automationBusy || closing || HasChanges())
+        {
+            var message = HasChanges() ? "Сохрани изменения профиля и снова нажми «Обновить»." : "Дождись завершения текущей операции и снова нажми «Обновить».";
+            AppUpdateStatus.Text = message;
+            MessageBox.Show(owner, message, "Обновление Tunnelito");
+            return;
+        }
         updatesBusy = installingUpdate = true; RefreshUpdateButtons(); UpdateStatus();
         Tabs.SelectedIndex = 6;
         foreach (System.Windows.Controls.TabItem tab in Tabs.Items) tab.IsEnabled = tab.Header?.ToString() == "Обновления";
@@ -125,6 +128,8 @@ public partial class Workspace
         updateCancel.Dispose(); updateCancel = new();
         try
         {
+            AppUpdateStatus.Text = "Начинаю загрузку Tunnelito " + release.Version + "…";
+            Write(AppUpdateStatus.Text);
             var installer = await new AppUpdates().Download(release, store.Folder, text => AppUpdateStatus.Text = text, updateCancel.Token);
             if (closing) return;
             var helper = Path.Combine(AppContext.BaseDirectory, "Apply-Update.ps1");
@@ -144,11 +149,19 @@ public partial class Workspace
             updatesBusy = installingUpdate = false;
             Window.GetWindow(this).Close();
         }
+        catch (Exception ex)
+        {
+            var message = ex is OperationCanceledException ? "Загрузка обновления отменена или истекло время ожидания." :
+                "Не удалось установить обновление. " + ProgramJournal.Clean(ex.Message);
+            Write(message);
+            AppUpdateStatus.Text = message;
+            if (!closing) MessageBox.Show(owner, message, "Обновление Tunnelito");
+        }
         finally
         {
             updatesBusy = installingUpdate = false;
             if (!closing) { foreach (System.Windows.Controls.TabItem tab in Tabs.Items) tab.IsEnabled = true; Navigation.IsEnabled = ProfileList.IsEnabled = true; }
             RefreshUpdateButtons(); UpdateStatus();
         }
-    });
+    }
 }

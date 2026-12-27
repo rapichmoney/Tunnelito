@@ -62,6 +62,21 @@ static class Program
                 var advanced=(ComboBox)window.FindName("AdvancedSection");
                 Check(advanced.Items.Count==(BuildEdition.Developer?7:2),mode+" edition limits advanced sections");
                 Check(advanced.Items.Cast<string>().Contains("JSON / YAML")==BuildEdition.Developer,mode+" raw editor follows edition");
+                var deletionStore = backend.ModernStore;
+                var source = new SubscriptionSource { Group = "Delete fixture" };
+                var singleDelete = new Profile { Name = "Delete one", SubscriptionId = source.Id };
+                var groupDelete = new Profile { Name = "Delete group", SubscriptionId = source.Id };
+                deletionStore.Settings.Subscriptions.Add(source);
+                deletionStore.Profiles.AddRange([singleDelete, groupDelete]);
+                Call(backend, "RemoveSavedServerCore", singleDelete, null!, (Func<string,bool>)(_ => false));
+                Check(deletionStore.Profiles.Contains(singleDelete), mode + " cancelled removal preserves server");
+                Call(backend, "RemoveSavedServerCore", singleDelete, null!, (Func<string,bool>)(_ => true));
+                Check(!new Store(folder).Profiles.Any(p=>p.Id==singleDelete.Id) && deletionStore.Profiles.Contains(groupDelete),
+                    mode + " individual server removed from disk");
+                Call(backend, "RemoveSavedServerCore", null!, source, (Func<string,bool>)(_ => true));
+                var afterRemoval = new Store(folder);
+                Check(!afterRemoval.Settings.Subscriptions.Any(s=>s.Id==source.Id) && !afterRemoval.Profiles.Any(p=>p.SubscriptionId==source.Id)
+                    && afterRemoval.Profiles.Any(p=>p.Id==profile.Id), mode + " subscription and its servers removed from disk");
                 Check(!backend.ModernStore.Settings.KillSwitchEnabled&&window.FindName("KillSwitchToggle") is CheckBox {IsChecked:false},mode+" kill switch control is available and disabled by default");
                 Check(window.FindName("KillSwitchRelease") is Button,mode+" kill switch has an explicit recovery action");
                 if(mode=="orbit")

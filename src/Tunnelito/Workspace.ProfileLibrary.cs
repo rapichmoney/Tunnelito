@@ -40,14 +40,21 @@ public partial class Workspace
     }
     internal void RemoveSavedServer(Profile? profile, SubscriptionSource? source) => Safe(() =>
     {
+        RemoveSavedServerCore(profile, source, question =>
+            MessageBox.Show(Window.GetWindow(this), question, "Tunnelito", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+        return Task.CompletedTask;
+    });
+
+    void RemoveSavedServerCore(Profile? profile, SubscriptionSource? source, Func<string, bool> confirm)
+    {
         if (ModernBusy || subscriptionBusy || HasChanges())
             throw new InvalidOperationException("Сохрани изменения и дождись завершения текущей операции.");
         var profiles = store.Profiles.Where(p => source != null ? p.SubscriptionId == source.Id : p.Id == profile?.Id).ToArray();
-        if (profiles.Length == 0) return Task.CompletedTask;
+        if (profiles.Length == 0) return;
         var question = source == null ? $"Удалить профиль «{profile!.Name}»?" :
             $"Удалить подписку «{source.Group}» и все её серверы ({profiles.Length})?";
-        if (MessageBox.Show(Window.GetWindow(this), question, "Tunnelito", MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return Task.CompletedTask;
+        if (!confirm(question)) return;
         var originalProfiles = store.Profiles.ToArray();
         var originalSources = store.Settings.Subscriptions.ToArray();
         store.Profiles.RemoveAll(profiles.Contains);
@@ -65,8 +72,7 @@ public partial class Workspace
         RefreshProfiles();
         ProfileList.SelectedItem = selected ?? store.Profiles.FirstOrDefault();
         UpdateStatus();
-        return Task.CompletedTask;
-    });
+    }
 
     void ProfileContextMenuOpening(object sender, ContextMenuEventArgs e)
     {

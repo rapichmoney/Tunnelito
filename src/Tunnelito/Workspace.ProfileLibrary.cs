@@ -38,6 +38,36 @@ public partial class Workspace
         if (store == null || refreshingGroups) return;
         loading=true; RefreshGroupedProfiles(); ProfileList.SelectedItem=selected != null && ProfileList.Items.Contains(selected) ? selected : null; loading=false;
     }
+    internal void RemoveSavedServer(Profile? profile, SubscriptionSource? source) => Safe(() =>
+    {
+        if (ModernBusy || subscriptionBusy || HasChanges())
+            throw new InvalidOperationException("Сохрани изменения и дождись завершения текущей операции.");
+        var profiles = store.Profiles.Where(p => source != null ? p.SubscriptionId == source.Id : p.Id == profile?.Id).ToArray();
+        if (profiles.Length == 0) return Task.CompletedTask;
+        var question = source == null ? $"Удалить профиль «{profile!.Name}»?" :
+            $"Удалить подписку «{source.Group}» и все её серверы ({profiles.Length})?";
+        if (MessageBox.Show(Window.GetWindow(this), question, "Tunnelito", MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return Task.CompletedTask;
+        var originalProfiles = store.Profiles.ToArray();
+        var originalSources = store.Settings.Subscriptions.ToArray();
+        store.Profiles.RemoveAll(profiles.Contains);
+        if (source != null) store.Settings.Subscriptions.Remove(source);
+        try { store.Save(); }
+        catch
+        {
+            store.Profiles.Clear();
+            store.Profiles.AddRange(originalProfiles);
+            store.Settings.Subscriptions.Clear();
+            store.Settings.Subscriptions.AddRange(originalSources);
+            throw;
+        }
+        if (selected != null && profiles.Contains(selected)) selected = null;
+        RefreshProfiles();
+        ProfileList.SelectedItem = selected ?? store.Profiles.FirstOrDefault();
+        UpdateStatus();
+        return Task.CompletedTask;
+    });
+
     void ProfileContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (e.OriginalSource is DependencyObject origin && ItemsControl.ContainerFromElement(ProfileList,origin) is ListBoxItem row)

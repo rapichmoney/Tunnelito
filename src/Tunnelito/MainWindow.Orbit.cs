@@ -177,6 +177,13 @@ public partial class MainWindow
                 if(!snapshotBusy)await RunProbe(GroupTargets(group.Key),group.Key);
             };
             menu.Items.Add(ping);
+            foreach (var source in backend.ModernStore.Settings.Subscriptions.Where(s =>
+                group.Any(profile => profile.SubscriptionId == s.Id)))
+            {
+                var remove = new MenuItem { Header = "Удалить подписку «" + source.Group + "»" };
+                remove.Click += (_, _) => { backend.RemoveSavedServer(null, source); RefreshFromBackend(); };
+                menu.Items.Add(remove);
+            }
             strip.ContextMenu=menu;
             heading.ContextMenu=menu;
             toggle.ContextMenu=menu;
@@ -192,6 +199,11 @@ public partial class MainWindow
                 string summary=report is null?latencyResults.GetValueOrDefault(profile.Id,""):report.Error.Length>0?"Ошибка проверки":report.Summary;
                 var latency=new TextBlock{Text=summary,ToolTip=report?.Details,MaxWidth=190,MaxHeight=32,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=11,Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(0,4,0,0)};text.Children.Add(latency);
                 var pick=new Button{Content=row,Style=(Style)FindResource("Plain"),HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(12,9,10,9),Margin=new Thickness(0,1,0,1),Tag=profile.Id,ToolTip=ConnectionSnapshots.Get(backend.ModernStore,profile)?.Details??profile.Name};pick.Click+=async(_,_)=>await OrbitSelectServer(profile);System.Windows.Automation.AutomationProperties.SetName(pick,"Выбрать сервер: "+profile.Name);body.Children.Add(pick);orbitRows[profile.Id]=pick;
+                var actions = new ContextMenu();
+                var remove = new MenuItem { Header = "Удалить профиль" };
+                remove.Click += (_, _) => { backend.RemoveSavedServer(profile, null); RefreshFromBackend(); };
+                actions.Items.Add(remove);
+                pick.ContextMenu = actions;
             }
         }
         if(OrbitServerTree.Children.Count==0)OrbitServerTree.Children.Add(new TextBlock{Text="Ничего не найдено",Foreground=(Brush)FindResource("Muted"),Margin=new Thickness(12)});

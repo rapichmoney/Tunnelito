@@ -39,7 +39,11 @@ public partial class MainWindow : Window
     [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr h,int a,ref int v,int size);
     public MainWindow()
     {
-        App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();Title=BuildEdition.DisplayName+" "+AppUpdates.CurrentVersion;
+        App.UseOrbitUi=!legacyUi;InitializeComponent();if(legacyUi)LoadClassicLayout();
+        var root = (UIElement)Content;
+        Content = null;
+        Content = new System.Windows.Documents.AdornerDecorator { Child = root };
+        Title=BuildEdition.DisplayName+" "+AppUpdates.CurrentVersion;
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Escape && ChangesOverlay.IsVisible && ChangesOverlay.IsHitTestVisible && !quiet)

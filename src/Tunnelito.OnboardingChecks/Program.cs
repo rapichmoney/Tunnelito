@@ -44,7 +44,19 @@ static class Program
         {
             try
             {
-                if(args.Contains("--journal")) await CheckJournal(window,output);
+                if (args.Contains("--hover-layer"))
+                {
+                    typeof(MainWindow).Assembly.GetType("Tunnelito.ButtonHoverOutline")!
+                        .GetMethod("Initialize", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, null);
+                    var button = (Button)window.FindName("WelcomeFileButton");
+                    var layer = System.Windows.Documents.AdornerLayer.GetAdornerLayer(button);
+                    button.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+                    { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+                    if (!button.IsVisible || layer?.GetAdorners(button)?.Any(a=>a.GetType().Name=="ButtonHoverOutline") != true)
+                        throw new Exception("Open file button did not receive a hover outline.");
+                    Console.WriteLine("PASS Open file hover outline");
+                }
+                else if(args.Contains("--journal")) await CheckJournal(window,output);
                 else if (args.Contains("--paste")) await CheckPaste(window,output);
                 else if (scenario is "notify-only" or "failover") await CheckFailover(window, output, scenario == "notify-only");
                 else await CheckWindow(window, output, scenario, configured);

@@ -98,6 +98,11 @@ public partial class MainWindow
         OrbitProxy.Content=profile?.Core=="mihomo"?"Конфиг":"Прокси";
         OrbitProxy.ToolTip=profile?.Core=="mihomo"?"Запустить исходную конфигурацию mihomo":"Включить системный прокси";
         OrbitOff.IsEnabled=!busy;OrbitProxy.IsEnabled=!busy&&profile!=null;OrbitTun.IsEnabled=!busy&&profile?.Core=="sing-box";
+        OrbitModeStatus.ToolTip = orbitComponent == "vpn" && profile?.Core == "Xray" &&
+            backend.ModernStore.Settings.RoutingPreset == "rules" &&
+            backend.ModernStore.Settings.SharedQuickRoutes?.Any(rule => rule.Kind is "process_name" or "process_path") == true
+            ? "В режиме системного прокси Xray применяет правила доменов и IP. Для сохранённых правил по EXE выбери sing-box с TUN."
+            : null;
         OrbitTun.ToolTip=profile?.Core=="sing-box"?"TUN — перехват трафика приложений":"TUN доступен для sing-box. Для Xray используется системный прокси.";
         OrbitZapretPower.IsEnabled=!busy;OrbitZapretPower.Content=session.ZapretRunning?"Выключить zapret":"Включить zapret";
         OrbitVpnModes.Visibility=orbitComponent=="vpn"?Visibility.Visible:Visibility.Collapsed;OrbitZapretPower.Visibility=orbitComponent=="zapret"?Visibility.Visible:Visibility.Collapsed;

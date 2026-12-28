@@ -864,6 +864,12 @@ extendedQuick.QuickRoutes=[new("domain_keyword","example","proxy"),new("ip_cidr"
 var extendedQuickJson=JsonTools.Object(RuntimePolicy.Config(extendedQuick,new Preferences(),ConnectionMode.VpnOnly));
 Check(extendedQuickJson["route"]!["rules"]!.AsArray().Any(r=>r?["domain_keyword"]!=null)&&extendedQuickJson["route"]!["rules"]!.AsArray().Any(r=>JsonTools.Text(r?["ip_cidr"]?[0])=="192.0.2.0/24"),"Extended quick routes preserve domain keywords and CIDR networks");
 var extendedXray=QuickRouting.Apply(quickXraySource,"Xray",[new("domain_keyword","example","proxy"),new("ip_cidr","192.0.2.0/24","@direct",true)]);
+Check(JsonTools.Text(JsonTools.Object(extendedXray)["routing"]!["domainStrategy"])=="IPOnDemand",
+    "Xray resolves domain destinations when an IP rule exists and no strategy was specified");
+var explicitXrayDns = JsonTools.Object(quickXraySource);
+explicitXrayDns["routing"] = new JsonObject { ["domainStrategy"] = "AsIs" };
+Check(JsonTools.Text(JsonTools.Object(QuickRouting.Apply(explicitXrayDns.ToJsonString(),"Xray",[new("ip_cidr","192.0.2.0/24","@direct",true)]))["routing"]!["domainStrategy"])=="AsIs",
+    "Xray preserves explicitly configured DNS strategy");
 Check(JsonTools.Text(JsonTools.Object(extendedXray)["routing"]!["rules"]![0]!["domain"]![0])=="example","Xray keyword uses its substring domain syntax");
 Reject(()=>ZapretQuickRoutes.Apply(["--wf-tcp=443","--filter-tcp=443","--dpi-desync=fake"],[new("domain_keyword","example","@zapret",Zapret:true)]),"Zapret keyword is rejected instead of silently capturing every domain");
 if(args.Length>1)

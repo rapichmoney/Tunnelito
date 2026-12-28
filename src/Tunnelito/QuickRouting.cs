@@ -48,6 +48,9 @@ public static class QuickRouting
         var outbounds = root["outbounds"] as JsonArray ?? throw new FormatException("В профиле нет outbounds.");
         if (root["routing"] is not null and not JsonObject || root["routing"]?["rules"] is not null and not JsonArray) throw new FormatException("Некорректный раздел routing / rules.");
         var routing = root["routing"] as JsonObject ?? new JsonObject(); root["routing"] ??= routing;
+        // An imported profile without a strategy otherwise matches IP rules only for literal IP destinations.
+        if (routing["domainStrategy"] is null && entries.Any(entry => entry.Kind == "ip_cidr"))
+            routing["domainStrategy"] = "IPOnDemand";
         var result = new JsonArray();
         foreach (var entry in entries)
         {

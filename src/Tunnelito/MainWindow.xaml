@@ -249,6 +249,8 @@
         </Style>
        </StackPanel.Resources>
        <StackPanel x:Name="ReleaseHistory">
+        <TextBlock Text="1.1.9" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="Исправили повторную установку сертификата Tunnelito после удаления доверия. Xray учитывает IP-правила для доменных адресов, если профиль не задаёт свою стратегию разрешения DNS. Прокси для Telegram и оверлей перенесли в «Экспериментальные функции»." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.8" FontWeight="Bold" Foreground="White"/>
         <TextBlock Text="Серверы и подписки можно удалить через контекстное меню. Встроенное обновление показывает начало загрузки и сообщает о сбоях установки." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.7" FontWeight="Bold" Foreground="White"/>

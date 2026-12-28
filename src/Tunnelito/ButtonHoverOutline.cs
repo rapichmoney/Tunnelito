@@ -19,6 +19,17 @@ internal sealed class ButtonHoverOutline : Adorner
         return pen;
     }).ToArray();
 
+    static readonly bool Preview = Environment.GetCommandLineArgs().Contains("--preview-update-notice", StringComparer.Ordinal);
+    static bool Animate => Preview || App.Motion && SystemParameters.ClientAreaAnimation;
+    static readonly Pen StillPen = CreateStillPen();
+
+    static Pen CreateStillPen()
+    {
+        var pen = new Pen(DesktopNotice.Accent, 2);
+        pen.Freeze();
+        return pen;
+    }
+
     readonly AdornerLayer layer;
     readonly Stopwatch clock = Stopwatch.StartNew();
     Rect bounds;
@@ -41,7 +52,7 @@ internal sealed class ButtonHoverOutline : Adorner
 
     static void Enter(object sender, MouseEventArgs e)
     {
-        if (sender is not Button button || !button.IsEnabled || !App.Motion || !SystemParameters.ClientAreaAnimation ||
+        if (sender is not Button button || !button.IsEnabled ||
             AdornerLayer.GetAdornerLayer(button) is not { } layer) return;
         active?.Detach();
         var outline = new ButtonHoverOutline(button, layer);
@@ -64,10 +75,9 @@ internal sealed class ButtonHoverOutline : Adorner
 
     void RenderFrame(object? sender, EventArgs args)
     {
-        if (AdornedElement is not Button { IsVisible: true, IsEnabled: true, IsMouseOver: true } ||
-            !App.Motion || !SystemParameters.ClientAreaAnimation)
+        if (AdornedElement is not Button { IsVisible: true, IsEnabled: true, IsMouseOver: true })
             Detach();
-        else InvalidateVisual();
+        else if (Animate) InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -75,10 +85,15 @@ internal sealed class ButtonHoverOutline : Adorner
         var size = AdornedElement.RenderSize;
         if (size.Width <= 2 || size.Height <= 2) return;
         var rect = new Rect(1, 1, size.Width - 2, size.Height - 2);
+        var radius = Math.Min(7, Math.Min(rect.Width, rect.Height) / 2);
+        if (!Animate)
+        {
+            drawingContext.DrawRoundedRectangle(null, StillPen, rect, radius, radius);
+            return;
+        }
         if (rect != bounds || samples.Length == 0)
         {
             bounds = rect;
-            var radius = Math.Min(7, Math.Min(rect.Width, rect.Height) / 2);
             var path = PathGeometry.CreateFromGeometry(new RectangleGeometry(rect, radius, radius));
             samples = new Point[256];
             for (int i = 0; i < samples.Length; i++)

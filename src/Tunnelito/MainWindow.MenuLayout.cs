@@ -140,6 +140,16 @@ public partial class MainWindow
         var appearance=new StackPanel();
         var updates=new StackPanel();
         var windowOptions=new StackPanel();
+        var experimental = new StackPanel();
+        void AddExperimentalSection(string title, UIElement body)
+        {
+            experimental.Children.Add(new TextBlock
+            {
+                Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, experimental.Children.Count == 0 ? 0 : 20, 0, 8)
+            });
+            experimental.Children.Add(body);
+        }
         var sections=new List<(string Name,string Description,UIElement? Body,int Tab)>();
         void AddPage(string name,string description,UIElement body) => sections.Add((name,description,body,-1));
         void AddDetail(string name,string description,int tab) => sections.Add((name,description,null,tab));
@@ -150,12 +160,11 @@ public partial class MainWindow
             {
                 connectionSeen=true;
                 AddDetail("Подключение","Режим VPN и стратегия zapret",0);
-                AddPage("Прокси для Telegram","TG WS Proxy для Telegram Desktop",CreateTelegramProxySettings());
                 AddDetail("DNS и профиль","Параметры выбранного сервера",1);
                 if (BuildEdition.Developer) AddDetail("Диагностика","Маршруты и параметры обхода",4);
             }
             else if(item is StackPanel {Tag:"ExperimentalCertificates"} certificates)
-                AddPage("Экспериментальные функции","Сертификат Tunnelito",certificates);
+                AddExperimentalSection("Сертификат Tunnelito", certificates);
             else if(item is StackPanel https && https.Children.OfType<TextBlock>().Any(t=>t.Text=="Зависимые запросы HTTPS"))
                 AddPage("HTTPS и сертификаты","Перехват, исключения и доверие",https);
             else if(!connectionSeen)appearance.Children.Add(item);
@@ -170,6 +179,7 @@ public partial class MainWindow
                     ((FrameworkElement)body).Margin=new Thickness(0);
                     windowOptions.Children.Add(body);
                 }
+                else if (name == "Оверлей") AddExperimentalSection(name, body);
                 else AddPage(name,"",body);
             }
             else updates.Children.Add(item);
@@ -194,6 +204,8 @@ public partial class MainWindow
             updates.Children.Remove(repair);
             AddPage("Восстановление","Переустановка компонентов VPN и zapret",repair);
         }
+        AddExperimentalSection("Прокси для Telegram", CreateTelegramProxySettings());
+        AddPage("Экспериментальные функции","Прокси для Telegram и оверлей",experimental);
         AddDetail("Обновления","Версия приложения и журнал изменений",6);
         var categories=new StackPanel();var content=new StackPanel();
         var back=new Button{Content="Назад к настройкам",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),ToolTip="Вернуться к списку настроек"};

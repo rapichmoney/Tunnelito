@@ -10,10 +10,13 @@ namespace Tunnelito;
 internal sealed class ButtonHoverOutline : Adorner
 {
     static ButtonHoverOutline? active;
-    static readonly Pen[] Trail = Enumerable.Range(1, 16).Select(index =>
+    static readonly Pen[] GreenTrail = CreateTrail(Color.FromRgb(117, 199, 147));
+    static readonly Pen[] WhiteTrail = CreateTrail(Colors.White);
+
+    static Pen[] CreateTrail(Color color) => Enumerable.Range(1, 16).Select(index =>
     {
         var strength = Math.Sin(Math.PI * index / 17);
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(255 * strength * strength), 117, 199, 147)), 2)
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)(255 * strength * strength), color.R, color.G, color.B)), 2)
         { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         pen.Freeze();
         return pen;
@@ -21,11 +24,12 @@ internal sealed class ButtonHoverOutline : Adorner
 
     static readonly bool Preview = Environment.GetCommandLineArgs().Contains("--preview-update-notice", StringComparer.Ordinal);
     static bool Animate => Preview || App.Motion && SystemParameters.ClientAreaAnimation;
-    static readonly Pen StillPen = CreateStillPen();
+    static readonly Pen GreenStill = CreateStillPen(DesktopNotice.Accent);
+    static readonly Pen WhiteStill = CreateStillPen(Brushes.White);
 
-    static Pen CreateStillPen()
+    static Pen CreateStillPen(Brush color)
     {
-        var pen = new Pen(DesktopNotice.Accent, 2);
+        var pen = new Pen(color, 2);
         pen.Freeze();
         return pen;
     }
@@ -86,9 +90,13 @@ internal sealed class ButtonHoverOutline : Adorner
         if (size.Width <= 2 || size.Height <= 2) return;
         var rect = new Rect(1, 1, size.Width - 2, size.Height - 2);
         var radius = Math.Min(7, Math.Min(rect.Width, rect.Height) / 2);
+        var button = (Button)AdornedElement;
+        var white = button.Background is SolidColorBrush fill &&
+            fill.Color.G > fill.Color.R + 15 && fill.Color.G > fill.Color.B + 12;
+        var trail = white ? WhiteTrail : GreenTrail;
         if (!Animate)
         {
-            drawingContext.DrawRoundedRectangle(null, StillPen, rect, radius, radius);
+            drawingContext.DrawRoundedRectangle(null, white ? WhiteStill : GreenStill, rect, radius, radius);
             return;
         }
         if (rect != bounds || samples.Length == 0)
@@ -100,13 +108,13 @@ internal sealed class ButtonHoverOutline : Adorner
                 path.GetPointAtFractionLength(i / (double)samples.Length, out samples[i], out _);
         }
         var head = (int)(clock.Elapsed.TotalSeconds / 2.8 % 1 * samples.Length);
-        for (int i = 0; i < Trail.Length; i++)
+        for (int i = 0; i < trail.Length; i++)
         {
             var start = head - 48 + i * 3;
             for (int step = 0; step < 3; step++)
             {
                 var index = (start + step + samples.Length) % samples.Length;
-                drawingContext.DrawLine(Trail[i], samples[index], samples[(index + 1) % samples.Length]);
+                drawingContext.DrawLine(trail[i], samples[index], samples[(index + 1) % samples.Length]);
             }
         }
     }

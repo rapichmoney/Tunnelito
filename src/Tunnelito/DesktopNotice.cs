@@ -85,11 +85,15 @@ internal sealed class DesktopNotice : ThemedWindow
                 var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
                 slide.BeginAnimation(TranslateTransform.XProperty,
                     new DoubleAnimation(ActualWidth + 16, 0, TimeSpan.FromMilliseconds(440)) { EasingFunction = easing });
-                if (later != null) TraceOutline(viewport, slide, accent);
                 card.BeginAnimation(OpacityProperty,
                     new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(280)) { EasingFunction = easing });
             }
-            if (later == null) timer.Start();
+            if (later != null)
+            {
+                if (App.Motion && SystemParameters.ClientAreaAnimation) TraceOutline(viewport, slide, accent);
+                else card.BorderBrush = accent;
+            }
+            else timer.Start();
         };
     }
     static void TraceOutline(Grid viewport, TranslateTransform slide, Brush accent)
@@ -120,12 +124,7 @@ internal sealed class DesktopNotice : ThemedWindow
             {
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             });
-        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(280))
-        {
-            BeginTime = drawTime + TimeSpan.FromMilliseconds(350)
-        };
-        fade.Completed += (_, _) => viewport.Children.Remove(outline);
-        outline.BeginAnimation(OpacityProperty, fade);
+
     }
 
 }

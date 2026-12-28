@@ -85,12 +85,49 @@ internal sealed class DesktopNotice : ThemedWindow
                 var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
                 slide.BeginAnimation(TranslateTransform.XProperty,
                     new DoubleAnimation(ActualWidth + 16, 0, TimeSpan.FromMilliseconds(440)) { EasingFunction = easing });
+                if (later != null) TraceOutline(viewport, slide, accent);
                 card.BeginAnimation(OpacityProperty,
                     new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(280)) { EasingFunction = easing });
             }
             if (later == null) timer.Start();
         };
     }
+    static void TraceOutline(Grid viewport, TranslateTransform slide, Brush accent)
+    {
+        const double thickness = 1.5;
+        const double radius = 17;
+        var width = viewport.ActualWidth - thickness;
+        var height = viewport.ActualHeight - thickness;
+        if (width <= 2 * radius || height <= 2 * radius) return;
+
+        var inset = thickness / 2;
+        var length = (2 * (width + height - 4 * radius) + 2 * Math.PI * radius + 1) / thickness;
+        var outline = new System.Windows.Shapes.Path
+        {
+            Data = new RectangleGeometry(new Rect(inset, inset, width, height), radius, radius),
+            Stroke = accent,
+            StrokeThickness = thickness,
+            StrokeDashArray = new DoubleCollection { length, length },
+            StrokeDashOffset = length,
+            RenderTransform = slide,
+            IsHitTestVisible = false
+        };
+        viewport.Children.Add(outline);
+
+        var drawTime = TimeSpan.FromMilliseconds(850);
+        outline.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
+            new DoubleAnimation(length, 0, drawTime)
+            {
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(280))
+        {
+            BeginTime = drawTime + TimeSpan.FromMilliseconds(350)
+        };
+        fade.Completed += (_, _) => viewport.Children.Remove(outline);
+        outline.BeginAnimation(OpacityProperty, fade);
+    }
+
 }
 
 public partial class MainWindow

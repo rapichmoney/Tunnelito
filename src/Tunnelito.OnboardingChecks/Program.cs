@@ -683,7 +683,7 @@ static class Program
             var toast = Application.Current.Windows.OfType<Window>().Single(w => w.GetType().Name == "DesktopNotice");
             Assert(!toast.ShowActivated && !toast.ShowInTaskbar,"Notification steals focus");
             SaveNotice(toast,"desktop-notice");
-            var close = ((DockPanel)((Border)toast.Content).Child).Children.OfType<Button>().Single();
+            var close = ((DockPanel)((Border)((Grid)toast.Content).Children[0]).Child).Children.OfType<Button>().Single();
             Click(close);
             Assert(!toast.IsVisible,"Notification did not close");
             Console.WriteLine("PASS themed desktop notification");

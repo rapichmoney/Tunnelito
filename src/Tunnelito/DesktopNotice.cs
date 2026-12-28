@@ -98,7 +98,7 @@ internal sealed class DesktopNotice : ThemedWindow
     }
     static void TraceOutline(Grid viewport, TranslateTransform slide, Brush accent)
     {
-        const double thickness = 1.5;
+        const double thickness = 2;
         const double radius = 17;
         var width = viewport.ActualWidth - thickness;
         var height = viewport.ActualHeight - thickness;
@@ -106,9 +106,28 @@ internal sealed class DesktopNotice : ThemedWindow
 
         var inset = thickness / 2;
         var length = (2 * (width + height - 4 * radius) + 2 * Math.PI * radius + 1) / thickness;
+        var left = inset;
+        var top = inset;
+        var right = left + width;
+        var bottom = top + height;
+        var corner = new Size(radius, radius);
+        var perimeter = new StreamGeometry();
+        using (var path = perimeter.Open())
+        {
+            path.BeginFigure(new Point(left + width / 2, top), isFilled: false, isClosed: true);
+            path.LineTo(new Point(right - radius, top), true, false);
+            path.ArcTo(new Point(right, top + radius), corner, 0, false, SweepDirection.Clockwise, true, true);
+            path.LineTo(new Point(right, bottom - radius), true, false);
+            path.ArcTo(new Point(right - radius, bottom), corner, 0, false, SweepDirection.Clockwise, true, true);
+            path.LineTo(new Point(left + radius, bottom), true, false);
+            path.ArcTo(new Point(left, bottom - radius), corner, 0, false, SweepDirection.Clockwise, true, true);
+            path.LineTo(new Point(left, top + radius), true, false);
+            path.ArcTo(new Point(left + radius, top), corner, 0, false, SweepDirection.Clockwise, true, true);
+        }
+        perimeter.Freeze();
         var outline = new System.Windows.Shapes.Path
         {
-            Data = new RectangleGeometry(new Rect(inset, inset, width, height), radius, radius),
+            Data = perimeter,
             Stroke = accent,
             StrokeThickness = thickness,
             StrokeDashArray = new DoubleCollection { length, length },
@@ -118,11 +137,11 @@ internal sealed class DesktopNotice : ThemedWindow
         };
         viewport.Children.Add(outline);
 
-        var drawTime = TimeSpan.FromMilliseconds(850);
+        var drawTime = TimeSpan.FromMilliseconds(2200);
         outline.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
             new DoubleAnimation(length, 0, drawTime)
             {
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                BeginTime = TimeSpan.FromMilliseconds(460)
             });
 
     }

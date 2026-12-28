@@ -78,6 +78,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, error) => ProgramJournal.Write(error.ExceptionObject.ToString() ?? "Unhandled exception", "crash");
         TaskScheduler.UnobservedTaskException += (_, error) => ProgramJournal.Write(error.Exception.ToString(), "task");
         base.OnStartup(e);
+        ButtonHoverOutline.Initialize();
         MainWindow=new MainWindow();MainWindow.Show();
         _=SingleInstance.Listen(suffix,activationCancel.Token);
         NetworkRecovery.StartGuard();

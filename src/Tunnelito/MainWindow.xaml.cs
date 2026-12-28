@@ -107,15 +107,12 @@ public partial class MainWindow : Window
         Activated+=(_,_)=>{if(!leaving) _=backend.PollRelease(lifetime.Token,activated:true);};
         refresh.Tick+=(_,_)=>{
             if(!leaving) _=backend.PollRelease(lifetime.Token);
-            if (backend.CanOfferUpdate && !leaving)
+            if (backend.CanOfferUpdate && !leaving && notifiedVersion != backend.ModernUpdateVersion &&
+                !quiet && !ChangesOverlay.IsVisible &&
+                ((IsVisible && WindowState != WindowState.Minimized) || trayIcon?.Visible == true))
             {
-                if (IsVisible && WindowState != WindowState.Minimized && IsActive && !quiet && !ChangesOverlay.IsVisible)
-                    backend.OfferUpdate(this);
-                else if (trayIcon?.Visible == true && notifiedVersion != backend.ModernUpdateVersion)
-                {
-                    notifiedVersion = backend.ModernUpdateVersion;
-                    NotifyDesktop("Доступна версия " + notifiedVersion, "Открой Tunnelito, чтобы обновиться сейчас или позже.", DesktopNotice.Accent);
-                }
+                notifiedVersion = backend.ModernUpdateVersion;
+                NotifyUpdate(notifiedVersion);
             }
             if (IsVisible && WindowState != WindowState.Minimized) RefreshFromBackend();
             else

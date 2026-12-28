@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Tunnelito;
@@ -18,7 +19,7 @@ internal sealed class DesktopNotice : ThemedWindow
 
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
 
-    internal DesktopNotice(string heading, string message, Brush accent, Action open)
+    internal DesktopNotice(string heading, string message, Brush accent, Action open, Action? later = null)
     {
         Title = "Tunnelito";
         WindowStyle = WindowStyle.None;
@@ -26,12 +27,18 @@ internal sealed class DesktopNotice : ThemedWindow
         ShowActivated = false;
         ShowInTaskbar = false;
         Topmost = true;
-        Background = Make(22,22,22);
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
         Width = Math.Min(380, SystemParameters.WorkArea.Width - 32);
         SizeToContent = SizeToContent.Height;
         var panel = new DockPanel();
-        Content = new Border { BorderBrush = Make(60,60,60), BorderThickness = new Thickness(1),
+        var slide = new TranslateTransform();
+        var card = new Border { Background = Make(22,22,22), CornerRadius = new CornerRadius(18),
+            RenderTransform = slide, BorderBrush = Make(60,60,60), BorderThickness = new Thickness(1),
             Padding = new Thickness(16,12,10,14), Child = panel };
+        var viewport = new Grid { ClipToBounds = true };
+        viewport.Children.Add(card);
+        Content = viewport;
         var close = new Button { Content = "×", FontSize = 21, Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center, Width = 34, Height = 34,
             MinHeight = 0, MinWidth = 0, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Закрыть" };
@@ -47,7 +54,20 @@ internal sealed class DesktopNotice : ThemedWindow
             TextWrapping = TextWrapping.Wrap, FontSize = 16, Margin = new Thickness(0,6,0,4) });
         body.Children.Add(new TextBlock { Text = message, Foreground = Make(204,204,204), TextWrapping = TextWrapping.Wrap,
             FontSize = 14, MaxHeight = 100, TextTrimming = TextTrimming.CharacterEllipsis });
-        body.MouseLeftButtonUp += (_,_) => { Close(); open(); };
+        if (later == null)
+            body.MouseLeftButtonUp += (_,_) => { Close(); open(); };
+        else
+        {
+            body.Cursor = System.Windows.Input.Cursors.Arrow;
+            var actions = new WrapPanel { Margin = new Thickness(0,12,0,0) };
+            var review = new Button { Content = "Обновить", Margin = new Thickness(0,0,8,0) };
+            review.Click += (_,_) => { Close(); open(); };
+            var dismiss = new Button { Content = "Позже" };
+            dismiss.Click += (_,_) => { Close(); later(); };
+            actions.Children.Add(review);
+            actions.Children.Add(dismiss);
+            body.Children.Add(actions);
+        }
         SizeChanged += (_,_) =>
         {
             var area = SystemParameters.WorkArea;
@@ -56,15 +76,36 @@ internal sealed class DesktopNotice : ThemedWindow
         };
         timer.Tick += (_,_) => Close();
         MouseEnter += (_,_) => timer.Stop();
-        MouseLeave += (_,_) => timer.Start();
+        MouseLeave += (_,_) => { if (later == null) timer.Start(); };
         Closed += (_,_) => timer.Stop();
-        Loaded += (_,_) => timer.Start();
+        Loaded += (_,_) =>
+        {
+            if (App.Motion && SystemParameters.ClientAreaAnimation)
+            {
+                var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+                slide.BeginAnimation(TranslateTransform.XProperty,
+                    new DoubleAnimation(ActualWidth + 16, 0, TimeSpan.FromMilliseconds(440)) { EasingFunction = easing });
+                card.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(280)) { EasingFunction = easing });
+            }
+            if (later == null) timer.Start();
+        };
     }
 }
 
 public partial class MainWindow
 {
     DesktopNotice? desktopNotice;
+    void NotifyUpdate(string version)
+    {
+        desktopNotice?.Close();
+        var popup = new DesktopNotice("Доступна версия " + version, "Посмотри, что изменилось в Tunnelito.", DesktopNotice.Accent,
+            () => { ShowFromTray(); ShowAdvanced(6); backend.OfferUpdate(this); },
+            () => backend.DeferUpdate(version));
+        desktopNotice = popup;
+        popup.Closed += (_,_) => desktopNotice = null;
+        popup.Show();
+    }
     void NotifyDesktop(string heading, string message, Brush accent)
     {
         if (leaving) return;

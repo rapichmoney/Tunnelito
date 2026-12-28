@@ -86,6 +86,7 @@ public partial class Workspace
         store.Save(); await CheckUpdates();
     });
     string? deferredVersion;
+    internal void DeferUpdate(string version) => deferredVersion = version;
     bool askingUpdate;
     internal bool CanOfferUpdate => appRelease?.Available == true && deferredVersion != appRelease.Version
         && !askingUpdate && !updatesBusy && !installingUpdate && !closing && !updateCancel.IsCancellationRequested;

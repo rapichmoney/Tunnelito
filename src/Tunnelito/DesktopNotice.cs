@@ -90,7 +90,7 @@ internal sealed class DesktopNotice : ThemedWindow
             }
             if (later != null)
             {
-                if (App.Motion && SystemParameters.ClientAreaAnimation) TraceOutline(viewport, slide, accent);
+                if ((App.Motion && SystemParameters.ClientAreaAnimation) || Environment.GetCommandLineArgs().Contains("--preview-update-notice")) TraceOutline(viewport, slide, accent);
                 else card.BorderBrush = accent;
             }
             else timer.Start();
@@ -105,7 +105,6 @@ internal sealed class DesktopNotice : ThemedWindow
         if (width <= 2 * radius || height <= 2 * radius) return;
 
         var inset = thickness / 2;
-        var length = (2 * (width + height - 4 * radius) + 2 * Math.PI * radius + 1) / thickness;
         var left = inset;
         var top = inset;
         var right = left + width;
@@ -124,26 +123,51 @@ internal sealed class DesktopNotice : ThemedWindow
             path.LineTo(new Point(left, top + radius), true, false);
             path.ArcTo(new Point(left + radius, top), corner, 0, false, SweepDirection.Clockwise, true, true);
         }
-        perimeter.Freeze();
-        var outline = new System.Windows.Shapes.Path
+        var trace = PathGeometry.CreateFromGeometry(perimeter);
+        const int pointCount = 512;
+        var points = Enumerable.Range(0, pointCount + 1).Select(index =>
         {
-            Data = perimeter,
-            Stroke = accent,
-            StrokeThickness = thickness,
-            StrokeDashArray = new DoubleCollection { length, length },
-            StrokeDashOffset = length,
-            RenderTransform = slide,
-            IsHitTestVisible = false
-        };
-        viewport.Children.Add(outline);
-
-        var drawTime = TimeSpan.FromMilliseconds(2200);
-        outline.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty,
-            new DoubleAnimation(length, 0, drawTime)
+            trace.GetPointAtFractionLength(index / (double)pointCount, out var point, out _);
+            return point;
+        }).ToArray();
+        const int segmentCount = 18;
+        var trail = new Canvas { IsHitTestVisible = false, RenderTransform = slide };
+        var segments = new System.Windows.Shapes.Polyline[segmentCount];
+        for (int i = 0; i < segmentCount; i++)
+        {
+            var strength = Math.Sin(Math.PI * (i + 1) / (segmentCount + 1));
+            segments[i] = new System.Windows.Shapes.Polyline
             {
-                BeginTime = TimeSpan.FromMilliseconds(460)
-            });
-
+                Stroke = accent, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Opacity = strength * strength
+            };
+            trail.Children.Add(segments[i]);
+        }
+        viewport.Children.Add(trail);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        void Render(object? sender, EventArgs args)
+        {
+            var progress = (elapsed.Elapsed.TotalSeconds - 0.46) / 2.8;
+            if (progress < 0) return;
+            const int trailLength = 100;
+            var head = progress * pointCount;
+            if (head >= pointCount + trailLength)
+            {
+                CompositionTarget.Rendering -= Render;
+                viewport.Children.Remove(trail);
+                return;
+            }
+            for (int i = 0; i < segmentCount; i++)
+            {
+                var start = Math.Clamp((int)(head - trailLength + i * trailLength / (double)segmentCount), 0, pointCount);
+                var end = Math.Clamp((int)(head - trailLength + (i + 1) * trailLength / (double)segmentCount), 0, pointCount);
+                segments[i].Points = end > start ? new PointCollection(points[start..(end + 1)]) : new PointCollection();
+            }
+        }
+        CompositionTarget.Rendering += Render;
+        if (Window.GetWindow(viewport) is Window window)
+            window.Closed += (_, _) => CompositionTarget.Rendering -= Render;
     }
 
 }

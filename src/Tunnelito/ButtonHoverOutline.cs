@@ -22,18 +22,6 @@ internal sealed class ButtonHoverOutline : Adorner
         return pen;
     }).ToArray();
 
-    static readonly bool Preview = Environment.GetCommandLineArgs().Contains("--preview-update-notice", StringComparer.Ordinal);
-    static bool Animate => Preview || App.Motion && SystemParameters.ClientAreaAnimation;
-    static readonly Pen GreenStill = CreateStillPen(DesktopNotice.Accent);
-    static readonly Pen WhiteStill = CreateStillPen(Brushes.White);
-
-    static Pen CreateStillPen(Brush color)
-    {
-        var pen = new Pen(color, 2);
-        pen.Freeze();
-        return pen;
-    }
-
     readonly AdornerLayer layer;
     readonly Stopwatch clock = Stopwatch.StartNew();
     Rect bounds;
@@ -81,7 +69,7 @@ internal sealed class ButtonHoverOutline : Adorner
     {
         if (AdornedElement is not Button { IsVisible: true, IsEnabled: true, IsMouseOver: true })
             Detach();
-        else if (Animate) InvalidateVisual();
+        else InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -94,11 +82,6 @@ internal sealed class ButtonHoverOutline : Adorner
         var white = button.Background is SolidColorBrush fill &&
             fill.Color.G > fill.Color.R + 15 && fill.Color.G > fill.Color.B + 12;
         var trail = white ? WhiteTrail : GreenTrail;
-        if (!Animate)
-        {
-            drawingContext.DrawRoundedRectangle(null, white ? WhiteStill : GreenStill, rect, radius, radius);
-            return;
-        }
         if (rect != bounds || samples.Length == 0)
         {
             bounds = rect;

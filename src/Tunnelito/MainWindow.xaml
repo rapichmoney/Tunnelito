@@ -249,6 +249,8 @@
         </Style>
        </StackPanel.Resources>
        <StackPanel x:Name="ReleaseHistory">
+        <TextBlock Text="1.1.11" FontWeight="Bold" Foreground="White"/>
+        <TextBlock Text="Обводка кнопок движется по контуру, пока над кнопкой находится курсор. На зелёных кнопках линия белая." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.10" FontWeight="Bold" Foreground="White"/>
         <TextBlock Text="Уведомление об обновлении выезжает справа. Зелёная линия движется по контуру до закрытия карточки. При наведении на кнопки появляется бегущая обводка. На зелёных кнопках она белая." TextWrapping="Wrap" Margin="0,3,0,13"/>
         <TextBlock Text="1.1.9" FontWeight="Bold" Foreground="White"/>

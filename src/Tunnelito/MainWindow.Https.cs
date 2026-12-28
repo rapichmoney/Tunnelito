@@ -44,16 +44,68 @@ public partial class MainWindow
                     action();
                     RefreshCertificate();
                 }
-                catch (Exception ex) { status.Text = ex.Message; }
+                catch (Exception ex)
+                {
+                    var message = ProgramJournal.Clean(ex.Message);
+                    status.Text = message;
+                    ProgramJournal.Write("Сертификат Tunnelito: " + message);
+                }
             }
 
-            installCertificate.Click += (_, _) =>
+            installCertificate.Click += async (_, _) =>
             {
-                if (MessageBox.Show(this, "Добавить локальный корневой сертификат Tunnelito в доверенные для текущего пользователя Windows?",
-                    "Сертификат Tunnelito", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
-                    UpdateCertificate(() => HttpsCertificate.Install(folder));
+                var confirm = new ThemedWindow
+                {
+                    Title = "Сертификат Tunnelito", Owner = this, ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    SizeToContent = SizeToContent.Height, Width = 440, ResizeMode = ResizeMode.NoResize
+                };
+                var content = new StackPanel { Margin = new Thickness(22) };
+                confirm.Content = content;
+                content.Children.Add(new TextBlock
+                {
+                    Text = "Добавить локальный корневой сертификат Tunnelito в доверенные для текущего пользователя Windows?",
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,14)
+                });
+                var actions = new WrapPanel();
+                var approve = new Button { Content = "Добавить в доверенные", Margin = new Thickness(0,0,8,0) };
+                approve.Click += (_, _) => confirm.DialogResult = true;
+                actions.Children.Add(approve);
+                actions.Children.Add(new Button { Content = "Отмена", IsCancel = true });
+                content.Children.Add(actions);
+                if (confirm.ShowDialog() != true) return;
+
+                installCertificate.IsEnabled = removeCertificate.IsEnabled = false;
+                status.Text = "Добавляю сертификат в хранилище Windows…";
+                try
+                {
+                    await Task.Run(() => HttpsCertificate.Install(folder));
+                    RefreshCertificate();
+                }
+                catch (Exception ex)
+                {
+                    var message = ProgramJournal.Clean(ex.Message);
+                    status.Text = "Не удалось установить сертификат. " + message;
+                    ProgramJournal.Write("Сертификат Tunnelito: " + message);
+                    installCertificate.IsEnabled = true;
+                }
             };
-            removeCertificate.Click += (_, _) => UpdateCertificate(() => HttpsCertificate.Remove(folder));
+            removeCertificate.Click += async (_, _) =>
+            {
+                installCertificate.IsEnabled = removeCertificate.IsEnabled = false;
+                status.Text = "Удаляю доверие к сертификату…";
+                try
+                {
+                    await Task.Run(() => HttpsCertificate.Remove(folder));
+                    RefreshCertificate();
+                }
+                catch (Exception ex)
+                {
+                    status.Text = ProgramJournal.Clean(ex.Message);
+                    ProgramJournal.Write("Сертификат Tunnelito: " + status.Text);
+                    removeCertificate.IsEnabled = true;
+                }
+            };
             UpdateCertificate(() => { });
             SettingsPage.Children.Add(certificates);
             return;

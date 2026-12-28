@@ -8,6 +8,30 @@ using Tunnelito;
 
 static class Program
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr FindWindow(string className, string title);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+
+    static void ConfirmTestRootPrompt()
+    {
+        foreach (var title in new[] { "Security Warning", "Предупреждение системы безопасности", "Корневое хранилище сертификатов", "Root Certificate Store" })
+        {
+            var dialog = FindWindow("#32770", title);
+            if (dialog != IntPtr.Zero && GetWindowThreadProcessId(dialog, out var owner) != 0 &&
+                owner == Environment.ProcessId)
+            {
+                var yes = GetDlgItem(dialog, 6);
+                if (yes != IntPtr.Zero) PostMessage(dialog, 0x0111, (IntPtr)6, yes);
+            }
+        }
+    }
+
     static int count;
     static void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);count++;}
     static object? Call(object target,string name,params object?[] args)=>target.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(target,args);
@@ -33,6 +57,37 @@ static class Program
                 var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);listener.Start();int port=((System.Net.IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
                 var store=new Store(folder);var profile=new Profile{Name="Test only",LocalPort=port,ProxyUri="http://127.0.0.1:"+port,Config=$"{{\"inbounds\":[{{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":{port}}}],\"outbounds\":[{{\"type\":\"selector\",\"tag\":\"proxy\",\"outbounds\":[\"direct\"]}},{{\"type\":\"direct\",\"tag\":\"direct\"}}]}}"};store.Profiles.Add(profile);store.Settings.LastConnectedProfileId=profile.Id;store.Settings.Connection=new(false,false,port);store.Settings.SharedQuickRoutes=[];store.Settings.UiMode=mode;store.Settings.TrayEnabled=false;store.Settings.QuietMode=false;store.Settings.CheckComponentUpdates=false;store.Settings.InterfaceMotion=false;store.Settings.AsciiBackground=false;store.Save();
                 window=new MainWindow();window.Show();Pump();Check(!((TextBlock)window.FindName("Notice")).Text.Contains("Профили и настройки хранятся на этом компьютере"),mode+" footer has no default informational caption");var backend=(Workspace)typeof(MainWindow).GetField("backend",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(window)!;
+                if (args.Contains("--certificate-reinstall"))
+                {
+                    Call(window, "InitializeHttpsSettings");
+                    var panel = (StackPanel)((StackPanel)window.FindName("SettingsPage")).Children[^1];
+                    var buttons = ((WrapPanel)panel.Children[^1]).Children.OfType<Button>().ToArray();
+                    try
+                    {
+                        for (int attempt = 0; attempt < 2; attempt++)
+                        {
+                            var confirmTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                            confirmTimer.Tick += (_, _) =>
+                            {
+                                var dialog = app.Windows.OfType<ThemedWindow>().FirstOrDefault(w=>w.Title=="Сертификат Tunnelito");
+                                if (dialog == null) return;
+                                confirmTimer.Stop();
+                                Tree<Button>(dialog).Single(b=>Equals(b.Content,"Добавить в доверенные")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            };
+                            confirmTimer.Start();
+                            try { buttons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                            finally { confirmTimer.Stop(); }
+                            for (int retry = 0; retry < 400 && !buttons[0].IsEnabled && !buttons[1].IsEnabled; retry++) { ConfirmTestRootPrompt(); Pump(25); }
+                            Check(HttpsCertificate.Trusted(folder) && buttons[1].IsEnabled, "Certificate installed through button");
+                            buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            for (int retry = 0; retry < 400 && !buttons[0].IsEnabled && !buttons[1].IsEnabled; retry++) { ConfirmTestRootPrompt(); Pump(25); }
+                            Check(!HttpsCertificate.Trusted(folder) && buttons[0].IsEnabled, "Certificate removed through button");
+                        }
+                    }
+                    finally { HttpsCertificate.Remove(folder); }
+                    window.Close();
+                    return 0;
+                }
                 var session=backend.ModernSession;
                 var proxyProperty=session.GetType().GetProperty("Proxy")!;
                 var activeProperty=session.GetType().GetProperty("ActiveProfile")!;

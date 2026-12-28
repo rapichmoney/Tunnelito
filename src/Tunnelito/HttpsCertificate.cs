@@ -29,8 +29,46 @@ public static class HttpsCertificate
     }
     public static string Install(string folder)
     {
-        using var certificate=Load(folder);using var root=new X509Store(StoreName.Root,StoreLocation.CurrentUser);root.Open(OpenFlags.ReadWrite);
-        if(root.Certificates.Find(X509FindType.FindByThumbprint,certificate.Thumbprint,false).Count==0){using var publicOnly=X509CertificateLoader.LoadCertificate(certificate.RawData);root.Add(publicOnly);}return certificate.Thumbprint;
+        var file = FilePath(folder);
+        var removed = file + ".removed";
+        if (!File.Exists(removed))
+        {
+            using var certificate = Load(folder);
+            if (AddAndVerify(folder, certificate)) return certificate.Thumbprint;
+        }
+
+        // A removed authority may be rejected when immediately re-added.
+        // Generate the replacement separately and keep the old key until Windows trusts it.
+        var staging = Path.Combine(Path.GetDirectoryName(file)!, Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var replacement = Load(staging);
+            if (!AddAndVerify(staging, replacement))
+                throw new InvalidOperationException("Windows не добавила сертификат в доверенные корневые сертификаты.");
+            try { File.Move(FilePath(staging), file, overwrite: true); }
+            catch { Remove(staging); throw; }
+            File.Delete(removed);
+            return replacement.Thumbprint;
+        }
+        finally
+        {
+            File.Delete(FilePath(staging) + ".removed");
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    static bool AddAndVerify(string folder, X509Certificate2 certificate)
+    {
+        using (var root = new X509Store(StoreName.Root, StoreLocation.CurrentUser))
+        {
+            root.Open(OpenFlags.ReadWrite);
+            if (root.Certificates.Find(X509FindType.FindByThumbprint, certificate.Thumbprint, false).Count == 0)
+            {
+                using var publicOnly = X509CertificateLoader.LoadCertificate(certificate.RawData);
+                root.Add(publicOnly);
+            }
+        }
+        return Trusted(folder);
     }
     public static bool Trusted(string folder)
     {
@@ -41,6 +79,9 @@ public static class HttpsCertificate
     public static void Remove(string folder)
     {
         if(!File.Exists(FilePath(folder)))return;using var certificate=Load(folder,false);using var root=new X509Store(StoreName.Root,StoreLocation.CurrentUser);root.Open(OpenFlags.ReadWrite);
-        foreach(var match in root.Certificates.Find(X509FindType.FindByThumbprint,certificate.Thumbprint,false))root.Remove(match);
+        foreach (var match in root.Certificates.Find(X509FindType.FindByThumbprint,certificate.Thumbprint,false))
+        { using (match) root.Remove(match); }
+        if (Trusted(folder)) throw new InvalidOperationException("Windows не удалила доверие к сертификату.");
+        File.WriteAllText(FilePath(folder) + ".removed", "");
     }
 }

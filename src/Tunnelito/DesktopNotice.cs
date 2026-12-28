@@ -151,18 +151,13 @@ internal sealed class DesktopNotice : ThemedWindow
             var progress = (elapsed.Elapsed.TotalSeconds - 0.46) / 2.8;
             if (progress < 0) return;
             const int trailLength = 100;
-            var head = progress * pointCount;
-            if (head >= pointCount + trailLength)
-            {
-                CompositionTarget.Rendering -= Render;
-                viewport.Children.Remove(trail);
-                return;
-            }
+            var head = (int)(progress % 1 * pointCount);
             for (int i = 0; i < segmentCount; i++)
             {
-                var start = Math.Clamp((int)(head - trailLength + i * trailLength / (double)segmentCount), 0, pointCount);
-                var end = Math.Clamp((int)(head - trailLength + (i + 1) * trailLength / (double)segmentCount), 0, pointCount);
-                segments[i].Points = end > start ? new PointCollection(points[start..(end + 1)]) : new PointCollection();
+                var start = head - trailLength + i * trailLength / segmentCount;
+                var end = head - trailLength + (i + 1) * trailLength / segmentCount;
+                segments[i].Points = new PointCollection(Enumerable.Range(start, end - start + 1)
+                    .Select(index => points[(index + pointCount) % pointCount]));
             }
         }
         CompositionTarget.Rendering += Render;

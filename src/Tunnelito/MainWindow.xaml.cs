@@ -110,6 +110,7 @@ public partial class MainWindow : Window
         IsVisibleChanged += (_,_) => VisibilityChanged();
         if (Environment.GetCommandLineArgs().Contains("--preview-update-notice", StringComparer.Ordinal))
             Loaded += (_, _) => Dispatcher.BeginInvoke(new Action(() => NotifyUpdate("1.2.0 (предпросмотр)")));
+        Loaded += async (_, _) => await StartTelegramProxyOnLoad();
         Activated+=(_,_)=>{if(!leaving) _=backend.PollRelease(lifetime.Token,activated:true);};
         refresh.Tick+=(_,_)=>{
             if(!leaving) _=backend.PollRelease(lifetime.Token);

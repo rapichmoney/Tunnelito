@@ -10,6 +10,7 @@ public partial class MainWindow
     readonly ServerHealth health = new();
     System.Diagnostics.Process? observedCore;
     long nextProbe;
+    bool httpsVerified;
     // Inspect interface state only. Never send a control request outside the VPN.
     static bool LinkDown(string config)
     {
@@ -69,6 +70,7 @@ public partial class MainWindow
         HealthAccent.Background = accent;
         if (trayIcon?.Visible == true && (!IsActive || !IsVisible || quiet || WindowState == WindowState.Minimized))
             NotifyDesktop(restored ? "Связь восстановлена" : "Подключение VPN", message, accent);
+        HealthRetry.Visibility = !restored && backend.ModernSession.ProxyRunning ? Visibility.Visible : Visibility.Collapsed;
         HealthMessage.Text = message;
         HealthBanner.Visibility = Visibility.Visible;
     }
@@ -79,6 +81,13 @@ public partial class MainWindow
         HealthBanner.Visibility = Visibility.Collapsed;
     }
 
+    void RetryHealth(object sender, RoutedEventArgs e)
+    {
+        if (probingServer || backend.ModernBusy) return;
+        nextProbe = 0;
+        MonitorServer();
+    }
+
     static async Task<bool> ProbeServer(Uri proxy, CancellationToken token)
     {
         foreach (var url in new[]{"https://www.gstatic.com/generate_204", "https://www.microsoft.com/"})
@@ -87,7 +96,7 @@ public partial class MainWindow
             try
             {
                 var response = await Diagnostics.Https(proxy, url, token);
-                if (response.Status is >= 200 and < 500) return true;
+                if (response.Status is >= 200 and < 400) return true;
             }
             catch (Exception) when (!token.IsCancellationRequested) { }
         }
@@ -109,7 +118,8 @@ public partial class MainWindow
             }
             observedCore = core;
             health.Reset();
-            nextProbe = Environment.TickCount64 + 30000;
+            httpsVerified = false;
+            nextProbe = Environment.TickCount64;
         }
         if (!session.ProxyRunning || session.ActiveProfile is not Profile active ||
             session.ActiveProxy is not Uri proxy || Environment.TickCount64 < nextProbe ||
@@ -117,11 +127,13 @@ public partial class MainWindow
         bool Current() => !leaving && !backend.ModernBusy && session.ProxyRunning &&
             session.Proxy == core && session.ActiveProfile?.Id == active.Id;
         probingServer = true;
+        HealthRetry.IsEnabled = false;
         try
         {
             bool Down()
             {
                 if (!LinkDown(session.ActiveRuntimeConfig)) return false;
+                httpsVerified = false;
                 if (health.SuspendForNetwork())
                     ServerNotice("Нет подключения к сети. Проверю выбранный сервер, когда сеть вернётся.");
                 nextProbe = Environment.TickCount64 + 3000;
@@ -131,6 +143,7 @@ public partial class MainWindow
             var healthy = await ProbeServer(proxy, lifetime.Token);
             if (!Current() || store.Settings.RoutingPreset == "direct") return;
             if (!healthy && Down()) return;
+            httpsVerified = healthy;
             var change = health.Record(healthy);
             nextProbe = Environment.TickCount64 + health.DelaySeconds * 1000L;
             if (change == HealthChange.Restored) ServerNotice("Соединение восстановлено. " + active.Name, true);
@@ -154,6 +167,7 @@ public partial class MainWindow
             {
                 observedCore = replacement;
                 health.Reset();
+                httpsVerified = ok;
                 if (!ok) health.MarkUnavailable();
                 nextProbe = Environment.TickCount64 + (ok ? 60000 : 5000);
                 ServerNotice(ok ? $"HTTPS работает через {backup.Name}." : $"Через {backup.Name} сайты пока недоступны.", ok);
@@ -163,6 +177,6 @@ public partial class MainWindow
         {
             if (!leaving) { nextProbe = Environment.TickCount64 + 120000; ServerNotice("Ошибка проверки или смены сервера. " + ex.Message); }
         }
-        finally { probingServer = false; }
+        finally { probingServer = false; HealthRetry.IsEnabled = true; }
     }
 }

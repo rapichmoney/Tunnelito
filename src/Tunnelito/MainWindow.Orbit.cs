@@ -85,7 +85,13 @@ public partial class MainWindow
         bool active=orbitComponent=="vpn"?running:session.ZapretRunning;
         bool unavailable = active && orbitComponent != "zapret" && health.Unavailable && observedCore == session.Proxy;
         OrbitIndicator.Fill=OrbitModeStatus.Foreground=new SolidColorBrush(unavailable ? Color.FromRgb(230,185,113) : active?Color.FromRgb(117,199,147):Color.FromRgb(144,144,144));
-        ChangeLabel(OrbitModeStatus,busy?"Выполняется операция…":!active?"Выключен":unavailable?(health.WaitingForNetwork?"Ожидание сети":"Нет ответа по HTTPS"):orbitComponent=="zapret"?"winws запущен":mode=="tun"?"Запущен · TUN":transport.StartsWith("Локальный",StringComparison.Ordinal)?"Локальный прокси запущен":"Запущен · Прокси");
+        var state = busy ? (active ? "Меняю подключение…" : "Подключаемся…") :
+            !active ? "Выключен" : orbitComponent == "zapret" ? "winws запущен" :
+            store.Settings.RoutingPreset == "direct" ? "Прямой маршрут" :
+            unavailable ? (health.WaitingForNetwork ? "Ожидание сети" : "Сервер не отвечает") :
+            observedCore == session.Proxy && httpsVerified ? "HTTPS через прокси проверен" :
+            session.ActiveProxy == null ? "Ядро запущено · HTTPS не проверен" : "Проверяю доступ по HTTPS…";
+        ChangeLabel(OrbitModeStatus, state);
         OrbitSelectedCard.ToolTip=orbitComponent=="vpn"?(profile?.Name??"")+"\n"+transport:"Обход DPI без смены IP\n"+originMessage;
         var place=orbitComponent=="vpn"?OrbitPlace(profile):originLocation?.Place;OrbitSelectedFlag.Code=place?.Code??"";
         OrbitServerGroup.Text=orbitComponent=="vpn"?(profile==null?"":OrbitGroup(profile)):store.Settings.ZapretDiscordOnly?"Discord и правила zapret":"Все подходящие подключения";

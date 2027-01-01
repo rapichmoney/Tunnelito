@@ -21,7 +21,7 @@ public partial class Workspace
         StartupVpnToggle.IsChecked = store.Settings.StartupVpn; StartupZapretToggle.IsChecked = store.Settings.StartupZapret;
         RefreshStartupProfiles();
         StartupStatus.Text = store.Settings.WindowsStartup ? "Автозапуск включён для текущей учётной записи Windows." : "Автозапуск выключен.";
-        if (store.Settings.WindowsStartup && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null)
+        if (BuildEdition.RestoreStartupRegistration && store.Settings.WindowsStartup && Environment.GetEnvironmentVariable("TUNNELITO_DATA_DIR") == null)
         {
             try { StartupRegistration.Apply(true, Environment.ProcessPath!); }
             catch (Exception ex) { StartupStatus.Text = "Не удалось настроить задачу Windows: " + ex.Message; Write(StartupStatus.Text); }

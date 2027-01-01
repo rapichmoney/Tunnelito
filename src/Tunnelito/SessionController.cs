@@ -7,6 +7,7 @@ namespace Tunnelito;
 
 public sealed partial class EngineSession(Store store, Action<string> log)
 {
+    internal TunBypass Bypass { get; } = new(Path.Combine(store.Folder, "tun-bypass.json"), log);
     public HttpsInspectionProxy? HttpsInspector{get;private set;}
     UdpProcessRoutes? udpProcessRoutes;
     LiveRouteSets? liveRouteSets;
@@ -61,6 +62,8 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     string WriteConfig(Profile p, bool check, Preferences settings, ConnectionMode mode)
     {
         var text = RuntimePolicy.Config(p, settings, mode);
+        if (p.Core == "sing-box" && p.Managed && (Bypass.Enabled || settings.KillSwitchEnabled))
+            text = TunDnsPolicy.Protect(text, TunDnsPolicy.SystemServer);
         if (p.Core == "Xray")
         {
             var executable = Executable(p, settings);
@@ -257,7 +260,10 @@ public sealed partial class EngineSession(Store store, Action<string> log)
             httpsVpn=AvailablePort();do{httpsDirect=AvailablePort();}while(httpsDirect==httpsVpn);
             File.WriteAllText(runtime,HttpsAutoPolicy.ConfigureCore(File.ReadAllText(runtime),httpsVpn,httpsDirect));
         }
-        if(RuntimePolicy.LegacySubscriptionDns(p))log("Подписка: прежний DNS по умолчанию 1.1.1.1 заменён системным DNS в конфигурации запуска.");
+        if (p.Core == "sing-box" && p.Managed && (Bypass.Enabled || settings.KillSwitchEnabled) &&
+            TunDnsPolicy.Protected(File.ReadAllText(runtime)))
+            log("Запросы DNS для приложений идут через VPN.");
+        else if(RuntimePolicy.LegacySubscriptionDns(p))log("Подписка: прежний DNS по умолчанию 1.1.1.1 заменён системным DNS в конфигурации запуска.");
         XrayConnections.Clear();
         if(p.Core=="Xray")
         {
@@ -267,6 +273,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         if (p.Core == "sing-box")
         {
             var configured=TunRuntime.Configure(File.ReadAllText(runtime));
+            if (Bypass.Enabled) configured = TunBypass.PrepareConfig(configured, MullvadInterfaces.PhysicalHasV6());
             File.WriteAllText(runtime,configured);
             foreach(var tun in (JsonTools.Object(configured)["inbounds"] as System.Text.Json.Nodes.JsonArray??[]).Where(i=>JsonTools.Text(i?["type"])=="tun"))
                 log("TUN Tunnelito: "+JsonTools.Text(tun?["interface_name"])+", "+JsonTools.Text(tun?["address"]?[0]));
@@ -313,6 +320,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         if(settings.UseHttpsInspection)ActiveTransport+=" + HTTPS-перехват";
         ActiveRuntimeConfig=File.ReadAllText(runtime);
         if(settings.KillSwitchEnabled)KillSwitch.Arm(Executable(p,settings),KillSwitch.Tunnel(ActiveRuntimeConfig));
+        await Bypass.Connected(p.Core, ActiveRuntimeConfig, process, settings.KillSwitchEnabled, p.Managed);
         log($"[{p.Core}] PID {process.Id}"); _ = Observe(process, false);
     }
     async Task StartZapretCore(Preferences settings, ConnectionMode mode, string? strategy = null, IEnumerable<QuickRoute>? routes = null)
@@ -331,6 +339,11 @@ public sealed partial class EngineSession(Store store, Action<string> log)
         {
             await process.WaitForExitAsync();
             if ((zapret ? Zapret : Proxy) != process) return;
+            if (!zapret)
+            {
+                await Bypass.Disconnected(process.Id);
+                if (Proxy != process) return;
+            }
             log($"{(zapret ? "zapret" : "VPN")} завершился: код {process.ExitCode}.");
             if(!zapret&&store.Settings.KillSwitchEnabled)log("Kill switch: выход вне VPN заблокирован. Подключись снова или нажми «Выключить VPN», чтобы снять блокировку.");
             if (zapret) { Zapret = null; ActiveZapretArguments = []; } else { StopProtectionMonitor();Proxy = null; ActiveProfile = null; ActiveTransport=""; ActiveProxy=null; ActiveRuntimeConfig=""; RestoreProxy();HttpsInspector?.Dispose();HttpsInspector=null;udpProcessRoutes?.Dispose();udpProcessRoutes=null; }
@@ -347,6 +360,7 @@ public sealed partial class EngineSession(Store store, Action<string> log)
     void RestoreProxy() { try { var result = lease.Restore(); if (result.Length > 0) log(result); } catch (Exception ex) { log("Не удалось восстановить прокси: " + ex.Message + ". Файл восстановления сохранён."); } }
     async Task StopOwned()
     {
+        await Bypass.Disconnected();
         StopProtectionMonitor();
         var proxy = Proxy; var zapret = Zapret; Proxy = null; Zapret = null; ActiveProfile = null;
         bool hadProxy=proxy!=null;

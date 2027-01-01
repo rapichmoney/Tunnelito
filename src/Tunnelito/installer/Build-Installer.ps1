@@ -16,6 +16,7 @@ if ($LASTEXITCODE) { throw 'Publish failed' }
 & (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe') /nologo /target:winexe ('/out:'+(Join-Path $publish 'LegacyRedirect.exe')) (Join-Path $PSScriptRoot 'LegacyRedirect.cs')
 if($LASTEXITCODE){throw 'Upgrade compatibility launcher failed to build'}
 & (Join-Path $PSScriptRoot 'Prepare-Cores.ps1') -PublishDir $publish
+& (Join-Path $PSScriptRoot 'Prepare-TunBypass.ps1') -PublishDir $publish
 foreach ($name in "Tunnelito.exe","Tunnelito.dll","TunnelitoFirewall.dll","Prepare-Install.ps1","LegacyRedirect.exe","bundled-cores/manifest.json") {
     if (!(Test-Path -LiteralPath (Join-Path $publish $name) -PathType Leaf)) { throw "Missing installer file: $name" }
 }

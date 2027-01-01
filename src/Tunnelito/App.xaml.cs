@@ -17,6 +17,53 @@ public partial class App : Application
     public static string UpdateResumeToken {get;private set;}="";
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args is ["--mullvad-worker"])
+        {
+            overlayHost = true;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            _ = RunMullvadWorker();
+            return;
+        }
+#if TUNNELITO_MULLVAD_LAB
+        if (e.Args is ["--mullvad-lab"])
+        {
+            overlayHost = true;
+            if (!EngineSession.IsAdmin())
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+                    {
+                        UseShellExecute = true, Verb = "runas", Arguments = "--mullvad-lab",
+                        WorkingDirectory = AppContext.BaseDirectory
+                    })?.Dispose();
+                }
+                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "Обход TUN"); }
+                Shutdown();
+                return;
+            }
+            const string labSuffix = ".MullvadLab";
+            if (SingleInstance.Activate(labSuffix)) { Shutdown(); return; }
+            instance = new Mutex(true, @"Local\Tunnelito.Desktop" + labSuffix, out var createdLab);
+            if (!createdLab) { SingleInstance.Activate(labSuffix, 3000); Shutdown(); return; }
+            base.OnStartup(e);
+            ButtonHoverOutline.Initialize();
+            MainWindow = new MullvadLabWindow();
+            MainWindow.Show();
+            _ = SingleInstance.Listen(labSuffix, activationCancel.Token);
+            return;
+        }
+#endif
+        if (e.Args.Contains("--preview-update-notice", StringComparer.Ordinal))
+        {
+            overlayHost = true;
+            base.OnStartup(e);
+            ButtonHoverOutline.Initialize();
+            MainWindow = DesktopNotice.Update(AppUpdates.CurrentVersion + " (предпросмотр)", () => { }, () => { });
+            MainWindow.Show();
+            return;
+        }
         if(e.Args.FirstOrDefault()=="--release-kill-switch")
         {
             try
@@ -84,7 +131,7 @@ public partial class App : Application
         NetworkRecovery.StartGuard();
         if(string.IsNullOrWhiteSpace(isolatedFolder))
         {
-            try{StartupRegistration.Apply(new Store().Settings.WindowsStartup,Environment.ProcessPath!);}catch(Exception ex){ProgramJournal.Write(ex.Message,"startup");}
+            try{if(BuildEdition.RestoreStartupRegistration)StartupRegistration.Apply(new Store().Settings.WindowsStartup,Environment.ProcessPath!);}catch(Exception ex){ProgramJournal.Write(ex.Message,"startup");}
             if(string.Equals(AppContext.BaseDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar),System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tunnelito"),StringComparison.OrdinalIgnoreCase))
             {
                 var cleanup=new System.Diagnostics.ProcessStartInfo("powershell.exe"){UseShellExecute=false,CreateNoWindow=true};
@@ -93,6 +140,7 @@ public partial class App : Application
             }
         }
     }
+    async Task RunMullvadWorker() { Shutdown(await Task.Run(MullvadLabSession.Worker)); }
     async Task GuardAndExit(string[] args){await NetworkRecovery.Guard(args);Shutdown();}
     protected override void OnExit(ExitEventArgs e) { activationCancel.Cancel();if(!overlayHost)ProgramJournal.Write("Приложение закрыто.", "lifecycle"); instance?.Dispose(); base.OnExit(e); }
 }

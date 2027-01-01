@@ -1,0 +1,11 @@
+Mullvad split tunnel driver for Windows 1.3.1.0 (x64)
+Copyright (C) 2026 Mullvad VPN AB
+
+Tunnelito redistributes the unmodified driver under the Mozilla Public License 2.0.
+The source is available under MPL 2.0 or GNU GPL version 3 or later.
+See LICENSE-MPL.txt and LICENSE-GPL.md.
+
+Source code and build instructions
+https://github.com/mullvad/win-split-tunnel/tree/81ada9f3ca1e0233f8cf41617d5aecc8c812089b
+Original driver files
+https://github.com/mullvad/mullvadvpn-app-binaries/tree/123905c561566a4da4610a1e04f2380fe55c5afa/x86_64-pc-windows-msvc/split-tunnel

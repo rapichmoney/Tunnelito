@@ -20,6 +20,21 @@ public partial class MainWindow
         var actions=new WrapPanel{Margin=new Thickness(0,0,0,12)};
         void Add(string text,RoutedEventHandler handler){var b=new Button{Content=text,Margin=new Thickness(0,0,8,8)};b.Click+=handler;actions.Children.Add(b);}
         Add("Домены из буфера…",PasteDomains);Add("Импорт списка…",ImportDomainFile);Add("Экспорт доменов…",ExportDomains);
+        var bypass = backend.ModernSession.Bypass;
+        var manage = new Button { Content = "Обход TUN", Margin = new Thickness(0,0,8,8),
+            ToolTip = "Выбрать приложения для прямого доступа через сетевой адаптер" };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(manage, "ManageTunBypass");
+        manage.Click += (_, _) => MullvadLabWindow.ShowFor(this, bypass);
+        actions.Children.Insert(0, manage);
+        var bypassStatus = new TextBlock { Style = (Style)FindResource("MutedText"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) };
+        void UpdateBypass()
+        {
+            bypassStatus.Visibility = bypass.Enabled || bypass.State.State == "error" ? Visibility.Visible : Visibility.Collapsed;
+            bypassStatus.Text = bypass.State.Text + " · " + (bypass.State.State == "active" ? "Приложений в списке " + bypass.Paths.Count : bypass.State.Detail);
+        }
+        bypass.Changed += UpdateBypass;
+        UpdateBypass();
+        AppsPage.Children.Insert(Math.Min(2,AppsPage.Children.Count),bypassStatus);
         AppsPage.Children.Insert(Math.Min(2,AppsPage.Children.Count),actions);
         var pages=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,12)};
         rulesPrevious=new Button{Content="Предыдущие",Margin=new Thickness(0,0,12,0)};rulesNext=new Button{Content="Следующие"};rulesPageLabel=new TextBlock{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)};

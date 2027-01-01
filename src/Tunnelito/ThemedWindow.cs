@@ -7,6 +7,8 @@ namespace Tunnelito;
 
 public class ThemedWindow : Window
 {
+    protected bool AnimateContentOnLoad { get; init; } = true;
+
     public ThemedWindow()
     {
         Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("pack://application:,,,/Tunnelito;component/ModernTheme.xaml")});
@@ -17,7 +19,7 @@ public class ThemedWindow : Window
         Resources["Primary"]=Resources[typeof(System.Windows.Controls.Button)];
         SetResourceReference(StyleProperty, typeof(Window));
         SourceInitialized += (_, _) => UpdateCaption();
-        Loaded += (_, _) => { if (Content is FrameworkElement body) UiMotion.Enter(body, 5); };
+        Loaded += (_, _) => { if (AnimateContentOnLoad && Content is FrameworkElement body) UiMotion.Enter(body, 5); };
     }
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)

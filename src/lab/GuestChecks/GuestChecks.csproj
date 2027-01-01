@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Tunnelito.MullvadWindowChecks</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>GuestChecks</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Reference Include="Tunnelito">
+      <HintPath>$(TunnelitoLabApp)\Tunnelito.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <None Include="$(TunnelitoLabApp)\TunnelitoFirewall.dll" Link="TunnelitoFirewall.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(TunnelitoLabApp)\mullvad\mullvad-split-tunnel.sys" Link="mullvad\mullvad-split-tunnel.sys" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireLabBuild" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(TunnelitoLabApp)\Tunnelito.dll')" Text="Pass -p:TunnelitoLabApp=... with the folder of the published lab build." />
+  </Target>
+</Project>

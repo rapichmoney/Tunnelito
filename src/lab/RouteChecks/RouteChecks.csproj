@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Tunnelito.RouteChecks</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Tunnelito/SplitTunnel/Mullvad*.cs" Link="Mullvad/%(Filename)%(Extension)" />
+    <Compile Include="../../Tunnelito/DirectNetwork.cs" Link="DirectNetwork.cs" />
+    <Compile Include="../../Tunnelito/CoreLifetime.cs" Link="CoreLifetime.cs" />
+    <None Include="../../Tunnelito/obj/native/TunnelitoFirewall.dll" Link="TunnelitoFirewall.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

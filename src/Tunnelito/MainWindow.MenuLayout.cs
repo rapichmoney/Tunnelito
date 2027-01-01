@@ -204,8 +204,11 @@ public partial class MainWindow
             updates.Children.Remove(repair);
             AddPage("Восстановление","Переустановка компонентов VPN и zapret",repair);
         }
+        var bypass = new Button { Content = "Выбрать приложения", HorizontalAlignment = HorizontalAlignment.Left };
+        bypass.Click += (_, _) => MullvadLabWindow.ShowFor(this, backend.ModernSession.Bypass);
+        AddExperimentalSection("Обход TUN", bypass);
         AddExperimentalSection("Прокси для Telegram", CreateTelegramProxySettings());
-        AddPage("Экспериментальные функции","Прокси для Telegram и оверлей",experimental);
+        AddPage("Экспериментальные функции","Обход TUN, прокси для Telegram и оверлей",experimental);
         AddDetail("Обновления","Версия приложения и журнал изменений",6);
         var categories=new StackPanel();var content=new StackPanel();
         var back=new Button{Content="Назад к настройкам",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,10,14,10),Margin=new Thickness(0,0,0,16),ToolTip="Вернуться к списку настроек"};

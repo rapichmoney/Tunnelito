@@ -23,6 +23,7 @@ public partial class Workspace
         try{if(enabled&&core.Length>0)KillSwitch.Arm(core,tunnel);else if(!enabled)KillSwitch.Release();}
         catch{store.Settings.KillSwitchEnabled=previous;store.Save();throw;}
         session.SetKillSwitchPreference(enabled);
+        await session.Bypass.GuardChanged(enabled);
         Write(enabled?"Kill switch включён. При сбое VPN прямой выход останется заблокирован.":"Kill switch выключен. Блокировка Tunnelito снята.");
     }
 }
